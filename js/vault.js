@@ -152,8 +152,9 @@ async function targetFolder() {
   });
 }
 
-async function uploadFiles(list) {
-  const fid = await targetFolder();
+/** Store files in IndexedDB and list them in a folder (asks which folder when none is given). */
+export async function uploadFiles(list, folderId) {
+  const fid = folderId || (await targetFolder());
   if (!fid) return;
   let ok = 0;
   for (const file of list) {
@@ -170,7 +171,8 @@ async function uploadFiles(list) {
   if (ok) toast(`${ok} file${ok > 1 ? 's' : ''} added to ${folderLabel(byId('folders', fid))}.`, { kind: 'success', timeout: 3000 });
 }
 
-async function openFile(f) {
+/** Open a file, link or note: preview in a window, with Download for files. */
+export async function openFile(f) {
   const t = typeOf(f);
   if (f.kind === 'note') return noteModal(f);
   if (f.kind === 'link') {
@@ -197,7 +199,7 @@ async function openFile(f) {
   });
 }
 
-function dl(f, url) {
+export function dl(f, url) {
   const a = document.createElement('a');
   a.href = url; a.download = f.name;
   a.click();
@@ -230,7 +232,7 @@ function noteModal(f) {
   });
 }
 
-function linkModal() {
+export function linkModal(folderId) {
   modal({
     title: 'Add a link',
     body: `<label class="field"><span>URL</span><input class="input" name="url" placeholder="https://…" autofocus></label>
@@ -245,7 +247,7 @@ function linkModal() {
           let url = d.url.trim();
           if (!url) return false;
           if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-          const folder = await targetFolder();
+          const folder = folderId || (await targetFolder());
           if (!folder) return false;
           update((s) => s.files.push({ id: uid(), folderId: folder, kind: 'link', name: d.name.trim() || safeHost(url), type: 'link', url, text: d.text, size: 0, addedAt: Date.now() }));
         },

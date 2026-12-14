@@ -10,6 +10,7 @@ import { initTimer, toggle as toggleTimer } from './timer.js';
 import { initReminders } from './reminders.js';
 import { mountStudio, render as renderStudio } from './studio.js';
 import { mountCalendar, render as renderCalendar } from './calendar.js';
+import { mountCourses, render as renderCourses } from './courses.js';
 import { mountVault, render as renderVault } from './vault.js';
 import { current, onRoute, navigate, VIEWS } from './router.js';
 import { hasOpenModal, closeTopModal } from './ui.js';
@@ -31,11 +32,12 @@ initScene($('#scene'));
 initHud($('#hud'));
 mountStudio($('#view-studio'));
 mountCalendar($('#view-calendar'));
+mountCourses($('#view-courses'));
 mountVault($('#view-vault'));
 initTimer();
 initReminders();
 
-const renderers = { studio: renderStudio, calendar: renderCalendar, vault: renderVault };
+const renderers = { studio: renderStudio, courses: renderCourses, calendar: renderCalendar, vault: renderVault };
 
 function show({ view }) {
   document.body.dataset.view = view;
@@ -65,7 +67,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'p') setPov(!getState().settings.cleanDesk);
   else if (k === 'l') actions.lamp();
   else if (k === 't') actions.timer();
-  else if (/^[1-4]$/.test(k)) navigate(VIEWS[+k - 1]);
+  else if (/^[1-5]$/.test(k)) navigate(VIEWS[+k - 1]);
 });
 
 // Clicking the dimmed scene behind an open view returns to the desk.

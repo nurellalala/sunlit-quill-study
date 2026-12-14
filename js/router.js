@@ -1,6 +1,6 @@
-// Tiny hash router: #/desk, #/studio, #/calendar, #/vault (+ optional sub-path, e.g. #/studio/characters)
+// Tiny hash router: #/desk, #/studio, #/courses, #/calendar, #/vault (+ optional sub-path, e.g. #/studio/characters)
 const listeners = new Set();
-export const VIEWS = ['desk', 'studio', 'calendar', 'vault'];
+export const VIEWS = ['desk', 'studio', 'courses', 'calendar', 'vault'];
 
 export function current() {
   const [, view = 'desk', sub = ''] = location.hash.replace(/^#/, '').split('/');

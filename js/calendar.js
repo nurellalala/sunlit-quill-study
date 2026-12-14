@@ -1,5 +1,5 @@
 // Calendar (month/week), Important Date Tracker with countdowns and reminder lead-times,
-// and the Course & Task overview.
+// and course tasks on the grid (the course pages themselves are in js/courses.js).
 import { getState, update, subscribe, byId, ensureFolder, folderFor, CATEGORIES, TAGS, LEAD_PRESETS, leadLabel } from './store.js';
 import { esc, uid, ymd, parseYmd, addDays, todayStr, countdown, fmtDate, fmtTime } from './util.js';
 import { icon } from './icons.js';
@@ -57,7 +57,7 @@ export function render() {
         ${tracker()}
       </div>
     </div>
-    ${courses()}`;
+    <p class="cal-courses-link small muted">${icon('cap')} Course tasks, exams and files are in <button class="link-btn" data-a="goCourses">Courses</button>.</p>`;
 }
 
 function cell(date, outside) {
@@ -153,37 +153,6 @@ function tracker() {
   </section>`;
 }
 
-function courses() {
-  const s = getState();
-  const today = todayStr();
-  return `<section class="courses-sec">
-    <div class="row between"><h2 class="sec-title">Courses &amp; Tasks</h2><button class="btn" data-a="addCourse">${icon('plus')} Course</button></div>
-    <div class="course-grid">${s.courses.map((c) => {
-      const tasks = s.tasks.filter((t) => t.courseId === c.id).sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
-      const done = tasks.filter((t) => t.done).length;
-      const next = s.events.filter((e) => e.courseId === c.id && !e.done && e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
-      const folder = folderFor('course', c.id);
-      const nFiles = folder ? s.files.filter((f) => f.folderId === folder.id).length : 0;
-      return `<article class="course-card card-parchment" style="--accent:${esc(c.color)}">
-        <header><div><p class="eyebrow">${esc(c.code || 'Course')}</p><h3>${esc(c.name)}</h3>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}</div>
-          <div class="card-tools"><button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit course">${icon('edit')}</button>
-          <button class="icon-btn sm" data-a="delCourse" data-id="${c.id}" aria-label="Delete course">${icon('trash')}</button></div></header>
-        <div class="progress"><i style="width:${tasks.length ? (done / tasks.length) * 100 : 0}%"></i></div>
-        <p class="small muted">${done}/${tasks.length} tasks done${next ? ` · next: <strong>${esc(next.title)}</strong> <span class="countdown cd-${countdown(next.date).cls}">${countdown(next.date).text}</span>` : ''}</p>
-        <ul class="task-list">${tasks.map((t) => {
-          const cd = t.due ? countdown(t.due, t.done) : null;
-          return `<li class="${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-a="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''}><span></span></label>
-            <span class="t-title">${esc(t.title)}</span>${cd ? `<span class="countdown sm cd-${cd.cls}">${cd.text}</span>` : ''}
-            <button class="icon-btn xs" data-a="delTask" data-id="${t.id}" aria-label="Delete task">${icon('x')}</button></li>`;
-        }).join('')}</ul>
-        <form class="task-add" data-course="${c.id}"><input class="input sm" name="title" placeholder="New task…" required><input class="input sm" type="date" name="due"><button class="btn btn-sm" aria-label="Add task">${icon('plus')}</button></form>
-        <footer><button class="btn btn-sm btn-ghost" data-a="folder" data-id="${folder?.id || ''}">${icon('folder')} Folder · ${nFiles}</button>
-          <button class="btn btn-sm btn-ghost" data-a="add" data-course="${c.id}">${icon('calendar')} Add date</button></footer>
-      </article>`;
-    }).join('') || `<div class="empty-state card-parchment">${icon('book', 'xl')}<p>Add your courses to track tasks, deadlines and a folder for each.</p></div>`}</div>
-  </section>`;
-}
-
 /* ---------------- Event editor ---------------- */
 export function eventModal(ev, preset = {}) {
   const s = getState();
@@ -268,7 +237,7 @@ export function eventModal(ev, preset = {}) {
   return m;
 }
 
-function courseModal(c) {
+export function courseModal(c, onSaved) {
   const isNew = !c;
   c = c || { id: uid(), name: '', code: '', instructor: '', color: '#6cb89a' };
   modal({
@@ -293,6 +262,7 @@ function courseModal(c) {
             const f = ensureFolder(s, 'course', c.id, next.name, next.color);
             f.color = next.color;
           });
+          onSaved?.(byId('courses', c.id));
         },
       },
     ],
@@ -337,6 +307,7 @@ async function onClick(e) {
     }
     case 'delTask': return update((s) => (s.tasks = s.tasks.filter((t) => t.id !== id)));
     case 'folder': return navigate('vault', id);
+    case 'goCourses': return navigate('courses');
   }
 }
 

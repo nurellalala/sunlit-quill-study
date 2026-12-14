@@ -16,6 +16,7 @@ import { exportBackup, importBackup, wipeEverything, storageEstimate } from './b
 const NAV = [
   ['desk', 'Desk', 'desk'],
   ['studio', 'Book Studio', 'book'],
+  ['courses', 'Courses', 'cap'],
   ['calendar', 'Calendar', 'calendar'],
   ['vault', 'Folders', 'folder'],
 ];
@@ -294,7 +295,7 @@ async function openSettings() {
       </section>
       <section class="set-sec">
         <h3>Keyboard</h3>
-        <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–4</kbd> sections · <kbd>Esc</kbd> back to desk</p>
+        <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–5</kbd> sections · <kbd>Esc</kbd> back to desk</p>
       </section>
       <section class="set-sec danger-zone">
         <h3>Danger zone</h3>

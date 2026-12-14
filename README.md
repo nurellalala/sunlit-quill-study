@@ -21,7 +21,7 @@ A single-page app for studying and writing at a desk in a grand library reading 
   - Month and week views with markers for each category. Click a day to see or add items.
   - The Important Date Tracker shows live countdown badges (*Today*, *Tomorrow*, *N days*, *overdue*), tags (*Course Deadline*, *Exam*, *Book Milestone*, *Personal*), checkboxes and filters.
   - **Reminder lead times** per date: *On the day*, *1 day*, *3 days*, *1 week* before, or custom hours/days. Reminders use **Web Notifications** when allowed. Otherwise, or as well, they appear as an in-app banner. Each reminder fires once.
-  - **Courses & tasks.** Progress, next deadline and an inline task list for each course.
+- **Courses** (its own tab). Pick a course from the pills at the top to see one page with everything for it: tasks done and the next deadline, a task list with due dates, **Exams & deadlines** (they appear on the calendar and get reminders), and the course's **Files**. Click any file to open it: PDFs, images, text, audio and video preview right there, and everything has a Download button. Upload with the button or by dropping files on the Files card, or add a link.
 - **Course & Book Folders.** Every course and every book gets its own folder automatically, and you can add custom folders. You can upload any file (stored in **IndexedDB**), add links and write notes. You can preview images, PDFs, text, audio and video, search, filter by type, move and rename. Drag and drop is supported.
 - **Background.** The default is the painted **Study desk** scene (`assets/bg/study-desk.webp`): the desk is part of the picture, and the timer sits on the painted clock, the laptop view on the painted screen, and the cat on the pink plan note. The lamp, notebook and mug are click spots. In *Settings → Background* you can also pick the *Painted library* (`assets/bg/library.webp`, with separate desk items; its balcony cat meows when clicked), the *Drawn library* (canvas), or *Upload image* to put your own picture behind the desk items. Uploads are stored in IndexedDB and included in backups. *Show* picks which part of the image stays visible. With **Match app colours to the picture** on (the default), the app reads the picture's main colours and recolours the menus, panels, cards and buttons to match, so a green picture gives a green theme (`js/theme.js`).
 - **Backups.** *Settings → Export backup* saves everything, including uploaded files, to a single JSON file. *Import* restores it.
@@ -65,7 +65,7 @@ Then open <http://localhost:5173> (or the URL printed by your server).
 | `N` | Toggle the quick-note scratchpad |
 | `L` | Cycle the lamp |
 | `P` | Clean desk on/off (keep the top bar visible) |
-| `1`–`4` | Desk · Book Studio · Calendar · Folders |
+| `1`–`5` | Desk · Book Studio · Courses · Calendar · Folders |
 | `Esc` | Close modal/drawer → back to desk |
 
 ---
@@ -88,7 +88,7 @@ sunlit-quill-study/
     ├── main.js         # entry: mounts everything, routing, keyboard shortcuts
     ├── store.js        # app state (localStorage), seed data, domain helpers, constants
     ├── db.js           # IndexedDB blob storage (uploads, covers, audio) + object URLs
-    ├── router.js       # tiny hash router: #/desk, #/studio/<tab>, #/calendar, #/vault/<folderId>
+    ├── router.js       # tiny hash router: #/desk, #/studio/<tab>, #/courses/<courseId>, #/calendar, #/vault/<folderId>
     ├── ui.js           # toast(), modal(), confirmBox(), promptBox(), formData()
     ├── util.js         # dates, formatting, escaping, PRNG, download helpers
     ├── icons.js        # inline SVG icon set
@@ -104,7 +104,8 @@ sunlit-quill-study/
     ├── backup.js       # JSON export/import including IndexedDB files
     ├── theme.js        # automatic colour theme read from the background picture
     ├── studio.js       # Book Studio: overview, manuscript, characters, playlists
-    ├── calendar.js     # month/week calendar, Important Date Tracker, courses & tasks
+    ├── courses.js      # Courses: per-course tasks, exams & deadlines, files (click to open)
+    ├── calendar.js     # month/week calendar, Important Date Tracker, course-date editor
     └── vault.js        # course/book/custom folders and file management
 ```
 

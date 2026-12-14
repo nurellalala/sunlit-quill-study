@@ -1,0 +1,212 @@
+// Courses: one page per course with its tasks, upcoming dates (exams, deadlines) and files.
+// Route: #/courses/<courseId>. Files live in the course's folder (see js/vault.js); click one to open it.
+import { getState, update, subscribe, byId, folderFor, ensureFolder } from './store.js';
+import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtBytes, ymd } from './util.js';
+import { icon } from './icons.js';
+import { toast, confirmBox, formData } from './ui.js';
+import { navigate, current } from './router.js';
+import { eventModal, courseModal } from './calendar.js';
+import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
+import { blobURL, delBlob } from './db.js';
+
+let root;
+const TYPE_ICON = { pdf: 'pdf', image: 'image', doc: 'file', note: 'note', link: 'link', media: 'music', other: 'file' };
+
+export function mountCourses(el) {
+  root = el;
+  el.addEventListener('click', onClick);
+  el.addEventListener('change', onChange);
+  el.addEventListener('submit', onSubmit);
+  el.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.cf-row')) { e.preventDefault(); e.target.click(); }
+  });
+  // drag files onto the Files card to add them to this course
+  el.addEventListener('dragover', (e) => {
+    const zone = e.target.closest?.('.cf-files');
+    if (zone && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('dragging'); }
+  });
+  el.addEventListener('dragleave', (e) => { const z = e.target.closest?.('.cf-files'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('dragging'); });
+  el.addEventListener('drop', (e) => {
+    const zone = e.target.closest?.('.cf-files');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.remove('dragging');
+    if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
+  });
+  subscribe(() => current().view === 'courses' && render());
+}
+
+function selected() {
+  const s = getState();
+  return byId('courses', current().sub) || s.courses[0] || null;
+}
+
+/** The course's folder, created if it is missing (e.g. after an import). */
+function courseFolderId(c) {
+  let f = folderFor('course', c.id);
+  if (!f) update((s) => { f = ensureFolder(s, 'course', c.id, c.name, c.color); });
+  return f.id;
+}
+
+async function addFiles(list) {
+  const c = selected();
+  if (c) await uploadFiles(list, courseFolderId(c));
+}
+
+export function render() {
+  if (!root) return;
+  const s = getState();
+  const c = selected();
+  root.innerHTML = `
+    <div class="view-head">
+      <div><p class="eyebrow">Courses</p><h1>${c ? esc(c.name) : 'Your courses'}</h1></div>
+      <div class="row gap wrap">
+        <div class="course-pills" role="tablist" aria-label="Courses">
+          ${s.courses.map((x) => `<button class="course-pill ${x.id === c?.id ? 'on' : ''}" style="--c:${esc(x.color)}" data-a="pick" data-id="${x.id}" role="tab" aria-selected="${x.id === c?.id}"><i></i>${esc(x.code || x.name)}</button>`).join('')}
+        </div>
+        <button class="btn btn-primary" data-a="addCourse">${icon('plus')} Course</button>
+      </div>
+    </div>
+    ${c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
+  root.querySelectorAll('img[data-thumb]').forEach(async (img) => { const u = await blobURL(`file:${img.dataset.thumb}`); if (u) img.src = u; });
+}
+
+function coursePage(s, c) {
+  const today = todayStr();
+  const tasks = s.tasks.filter((t) => t.courseId === c.id).sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
+  const done = tasks.filter((t) => t.done).length;
+  const dates = s.events.filter((e) => e.courseId === c.id).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+  const upcoming = dates.filter((e) => !e.done && e.date >= today);
+  const past = dates.filter((e) => e.done || e.date < today).reverse().slice(0, 3);
+  const next = upcoming[0];
+  const folder = folderFor('course', c.id);
+  const files = folder ? s.files.filter((f) => f.folderId === folder.id).sort((a, b) => b.addedAt - a.addedAt) : [];
+  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+  const ncd = next && countdown(next.date);
+
+  const dateRow = (e) => {
+    const cd = countdown(e.date, e.done);
+    return `<li class="${e.done ? 'done' : ''}">
+      <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
+      <button class="cd-main" data-a="editEv" data-id="${e.id}"><strong>${esc(e.title)}</strong>
+        <small>${fmtDate(e.date)}${e.time ? ' · ' + fmtTime(e.time) : ''}${e.tag ? ' · ' + esc(e.tag) : ''}</small></button>
+      <span class="countdown sm cd-${cd.cls}">${cd.text}</span></li>`;
+  };
+
+  return `
+    <section class="course-hero card-parchment" style="--accent:${esc(c.color)}">
+      <div class="ch-title">
+        <span class="ch-badge">${icon('cap')}</span>
+        <div><p class="eyebrow">${esc(c.code || 'Course')}</p><h2>${esc(c.name)}</h2>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}</div>
+        <div class="card-tools"><button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit course">${icon('edit')}</button>
+          <button class="icon-btn sm" data-a="delCourse" data-id="${c.id}" aria-label="Delete course">${icon('trash')}</button></div>
+      </div>
+      <div class="ch-stats">
+        <div><span class="ch-num">${done}<small>/${tasks.length}</small></span><span class="ch-lbl">tasks done</span><div class="progress"><i style="width:${pct}%"></i></div></div>
+        <div><span class="ch-num ch-next">${next ? esc(next.title) : '—'}</span><span class="ch-lbl">${next ? `next date · <span class="countdown sm cd-${ncd.cls}">${ncd.text}</span>` : 'no upcoming dates'}</span></div>
+        <div><span class="ch-num">${files.length}</span><span class="ch-lbl">file${files.length === 1 ? '' : 's'}</span></div>
+      </div>
+    </section>
+
+    <div class="course-layout">
+      <div class="course-col">
+        <section class="card-parchment cf-card">
+          <div class="row between"><h3 class="sec-title sm">${icon('check')} Tasks</h3></div>
+          <ul class="task-list">${tasks.map((t) => {
+            const cd = t.due ? countdown(t.due, t.done) : null;
+            return `<li class="${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-a="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''}><span></span></label>
+              <span class="t-title">${esc(t.title)}</span>${cd ? `<span class="countdown sm cd-${cd.cls}">${cd.text}</span>` : ''}
+              <button class="icon-btn xs" data-a="delTask" data-id="${t.id}" aria-label="Delete task">${icon('x')}</button></li>`;
+          }).join('') || '<li class="empty-note">No tasks yet.</li>'}</ul>
+          <form class="task-add" data-course="${c.id}"><input class="input sm" name="title" placeholder="New task…" required><input class="input sm" type="date" name="due"><button class="btn btn-sm" aria-label="Add task">${icon('plus')}</button></form>
+        </section>
+
+        <section class="card-parchment cf-card">
+          <div class="row between"><h3 class="sec-title sm">${icon('calendar')} Exams &amp; deadlines</h3>
+            <button class="btn btn-sm" data-a="addEv">${icon('plus')} Add date</button></div>
+          <ul class="course-dates">${upcoming.map(dateRow).join('') || '<li class="empty-note">Nothing coming up. Add an exam or a deadline to get reminders.</li>'}</ul>
+          ${past.length ? `<p class="cf-sub">Earlier</p><ul class="course-dates past">${past.map(dateRow).join('')}</ul>` : ''}
+        </section>
+      </div>
+
+      <section class="card-parchment cf-card cf-files">
+        <div class="row between wrap"><h3 class="sec-title sm">${icon('folder')} Files</h3>
+          <div class="row gap">
+            <label class="btn btn-sm btn-primary">${icon('upload')} Upload<input type="file" multiple data-a="upload" hidden></label>
+            <button class="btn btn-sm" data-a="addLink">${icon('link')} Link</button>
+            <button class="btn btn-sm btn-ghost" data-a="folder" data-id="${folder?.id || ''}" title="Open in Folders">${icon('open')}</button>
+          </div></div>
+        <p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>
+        <ul class="cf-list">${files.map((f) => {
+          const t = typeOf(f);
+          return `<li class="cf-row" data-a="open" data-id="${f.id}" tabindex="0" title="Open ${esc(f.name)}">
+            <span class="cf-icon t-${t}">${t === 'image' ? `<img data-thumb="${f.id}" alt="">` : icon(TYPE_ICON[t])}</span>
+            <span class="cf-name"><strong>${esc(f.name)}</strong><small>${t === 'link' ? esc(safeHost(f.url)) : t === 'note' ? 'Note' : fmtBytes(f.size)} · ${fmtDate(ymd(new Date(f.addedAt)))}</small></span>
+            <span class="cf-tools">
+              ${f.kind === 'file' ? `<button class="icon-btn xs" data-a="download" data-id="${f.id}" aria-label="Download ${esc(f.name)}">${icon('download')}</button>` : ''}
+              <button class="icon-btn xs" data-a="delFile" data-id="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
+            </span></li>`;
+        }).join('') || `<li class="cf-empty">${icon('upload', 'lg')}<p>No files yet. Upload the syllabus, readings, slides or notes, or drop them here.</p></li>`}</ul>
+      </section>
+    </div>`;
+}
+
+const safeHost = (u) => { try { return new URL(u).hostname; } catch { return u || ''; } };
+
+async function onClick(e) {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.tagName === 'INPUT') return;
+  const a = el.dataset.a, id = el.dataset.id;
+  const c = selected();
+  switch (a) {
+    case 'pick': return navigate('courses', id);
+    case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id));
+    case 'editCourse': return courseModal(c);
+    case 'delCourse': {
+      if (!(await confirmBox(`Delete ${c.name} and its tasks? Its folder and files are kept as a custom folder.`))) return;
+      update((s) => {
+        s.courses = s.courses.filter((x) => x.id !== c.id);
+        s.tasks = s.tasks.filter((t) => t.courseId !== c.id);
+        s.events.forEach((ev) => { if (ev.courseId === c.id) ev.courseId = ''; });
+        const f = s.folders.find((x) => x.kind === 'course' && x.refId === c.id);
+        if (f) { f.kind = 'custom'; f.refId = null; f.name = c.name; }
+      });
+      return navigate('courses');
+    }
+    case 'delTask': return update((s) => (s.tasks = s.tasks.filter((t) => t.id !== id)));
+    case 'addEv': return eventModal(null, { courseId: c.id, date: todayStr() });
+    case 'editEv': return eventModal(byId('events', id));
+    case 'open': return openFile(byId('files', id));
+    case 'download': {
+      e.stopPropagation();
+      const f = byId('files', id);
+      const url = await blobURL(`file:${id}`);
+      return url ? dl(f, url) : toast('This file’s data is missing.', { kind: 'error' });
+    }
+    case 'delFile': {
+      e.stopPropagation();
+      const f = byId('files', id);
+      if (!(await confirmBox(`Delete “${f.name}”?`, { okLabel: 'Delete' }))) return;
+      if (f.kind === 'file') await delBlob(`file:${id}`);
+      return update((s) => (s.files = s.files.filter((x) => x.id !== id)));
+    }
+    case 'addLink': return linkModal(courseFolderId(c));
+    case 'folder': return navigate('vault', id);
+  }
+}
+
+function onChange(e) {
+  const a = e.target.dataset.a, id = e.target.dataset.id;
+  if (a === 'toggleTask') update((s) => { const t = s.tasks.find((x) => x.id === id); if (t) t.done = e.target.checked; });
+  if (a === 'toggleEv') update((s) => { const ev = s.events.find((x) => x.id === id); if (ev) ev.done = e.target.checked; });
+  if (a === 'upload' && e.target.files.length) { addFiles([...e.target.files]); e.target.value = ''; }
+}
+
+function onSubmit(e) {
+  const f = e.target.closest('.task-add');
+  if (!f) return;
+  e.preventDefault();
+  const d = formData(f);
+  if (!d.title.trim()) return;
+  update((s) => s.tasks.push({ id: uid(), courseId: f.dataset.course, title: d.title.trim(), due: d.due, done: false }));
+}

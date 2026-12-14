@@ -101,7 +101,7 @@ function courseView(s) {
       <div class="lt-files">${files.slice(0, 4).map((f) => `<span class="lt-file">${f.kind === 'link' ? '🔗' : f.type?.includes('pdf') ? '📕' : f.type?.startsWith('image') ? '🖼' : '📄'} ${esc(f.name)}</span>`).join('') || '<span class="lt-empty">Folder is empty</span>'}</div>
     </div>
     <div class="lt-foot"><span class="lt-count">${files.length} <small>file${files.length === 1 ? '' : 's'}</small></span>
-      <button class="lt-btn" data-go="vault/${folder?.id || ''}">Open folder →</button></div>`;
+      <button class="lt-btn" data-go="courses/${c.id}">Open course →</button></div>`;
 }
 
 function calendarView(s) {
