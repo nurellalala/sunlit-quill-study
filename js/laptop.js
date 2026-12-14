@@ -1,5 +1,6 @@
 // The open laptop on the desk: a quick-view portal into the manuscript, a course folder, or the calendar.
 import { getState, update, subscribe, activeBook, bookWords, byId, folderFor } from './store.js';
+import { classesOn, classLabel, classColor } from './schedule.js';
 import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime, wordCount } from './util.js';
 import { navigate } from './router.js';
 import * as timer from './timer.js';
@@ -85,7 +86,7 @@ function manuscriptView() {
 
 function courseView(s) {
   const c = byId('courses', s.settings.laptopCourseId) || s.courses[0];
-  if (!c) return `<p class="lt-empty">No courses yet.</p><button class="lt-btn" data-go="calendar">Add a course →</button>`;
+  if (!c) return `<p class="lt-empty">No courses yet.</p><button class="lt-btn" data-go="courses">Add a course →</button>`;
   const folder = folderFor('course', c.id);
   const files = folder ? s.files.filter((f) => f.folderId === folder.id) : [];
   const tasks = s.tasks.filter((t) => t.courseId === c.id && !t.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).slice(0, 3);
@@ -107,17 +108,18 @@ function courseView(s) {
 function calendarView(s) {
   const today = todayStr();
   const todays = s.events.filter((e) => e.date === today).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const classes = classesOn(new Date().getDay());
   const upcoming = s.events.filter((e) => e.important && !e.done && e.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
   return `
     <div class="lt-cal">
       <div class="lt-meta"><span class="lt-pill">Today</span></div>
       <p class="lt-title">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      <ul class="lt-list">${todays.map((e) => `<li><span>${e.time ? fmtTime(e.time) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || '<li class="lt-empty">Nothing scheduled today</li>'}</ul>
+      <ul class="lt-list">${classes.map((c) => `<li><span><i class="lt-dot" style="--pill:${esc(classColor(c))}"></i>${fmtTime(c.start)} · ${esc(classLabel(c))}${c.room ? ` <small>${esc(c.room)}</small>` : ''}</span></li>`).join('')}${todays.map((e) => `<li><span>${e.time ? fmtTime(e.time) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || (classes.length ? '' : '<li class="lt-empty">Nothing scheduled today</li>')}</ul>
       <div class="lt-sub">Important dates</div>
       <ul class="lt-list">${upcoming.map((e) => {
         const cd = countdown(e.date);
         return `<li><span>${esc(e.title)} <small>${fmtDate(e.date)}</small></span><em class="cd-${cd.cls}">${cd.text}</em></li>`;
       }).join('') || '<li class="lt-empty">All clear</li>'}</ul>
     </div>
-    <div class="lt-foot"><span></span><button class="lt-btn" data-go="calendar">Open calendar →</button></div>`;
+    <div class="lt-foot"><button class="lt-btn" data-go="courses/schedule">Timetable</button><button class="lt-btn" data-go="calendar">Open calendar →</button></div>`;
 }

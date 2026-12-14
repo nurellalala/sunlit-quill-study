@@ -1,5 +1,6 @@
 // Book Creation Studio: projects, manuscript editor, character vault, playlists.
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor } from './store.js';
+import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
@@ -10,7 +11,23 @@ const ROLES = ['Protagonist', 'Antagonist', 'Deuteragonist', 'Mentor', 'Love int
 const TABS = [['overview', 'Overview', 'book'], ['manuscript', 'Manuscript', 'quill'], ['characters', 'Characters', 'user'], ['playlists', 'Playlists', 'music']];
 
 let root;
-const ui = { chapterId: null, roleFilter: 'All', revealAll: false, revealed: new Set(), plFilter: 'all', plGroup: 'type', playing: null };
+
+/** Faith journeys for characters in Islamic fiction (stored in the old `archetype` field). */
+const JOURNEYS = [
+  'The Seeker: searching for hidayah',
+  'The Returner: finding tawbah after a fall',
+  'The Steadfast: holding to istiqamah',
+  'The Patient: tested and keeping sabr',
+  'The Grateful: living with shukr',
+  'The Doubter: wrestling with questions',
+  'The Mentor: a murabbi who guides',
+  'The Revert: newly embracing Islam',
+  'The Wanderer: drifting from the deen',
+  'The Protector: guarding family and honour',
+  'The Tempter: whispering towards wrong',
+  'The Hypocrite: faith only on the surface',
+];
+const ui = { chapterId: null, roleFilter: 'All', revealAll: false, revealed: new Set(), plFilter: 'soundtrack', plGroup: 'mood', playing: null };
 const player = new Audio();
 
 export function mountStudio(el) {
@@ -18,6 +35,25 @@ export function mountStudio(el) {
   el.addEventListener('click', onClick);
   el.addEventListener('input', onInput);
   el.addEventListener('change', onChange);
+  // manuscript toolbar: keep the text selection when pressing a button, then apply the format
+  el.addEventListener('mousedown', (e) => { if (e.target.closest('.tb-btn')) e.preventDefault(); });
+  el.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tb-btn');
+    const page = root.querySelector('.manuscript');
+    if (!btn || !page) return;
+    runCommand(page, btn.dataset.cmd);
+    saveManuscript(page);
+    paintToolbar(root.querySelector('.ms-toolbar'), page);
+  });
+  el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript')) onPaste(e); });
+  document.addEventListener('selectionchange', () => {
+    if (isActive()) paintToolbar(root.querySelector('.ms-toolbar'), root.querySelector('.manuscript'));
+  });
+  el.addEventListener('keydown', (e) => {
+    if (!e.target.matches('.genre-input')) return;
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addGenre(e.target); }
+    if (e.key === 'Backspace' && !e.target.value) { const b = book(); const gs = genresOf(b); if (gs.length) { gs.pop(); update(() => (b.genre = gs.join(', '))); setTimeout(() => root.querySelector('.genre-input')?.focus(), 0); } }
+  });
   subscribe(() => isActive() && render());
 }
 
@@ -51,12 +87,35 @@ function bookItem(b, on) {
   const pct = Math.min(100, (w / (b.goal || 1)) * 100);
   return `<li><button class="book-item ${on ? 'on' : ''}" data-a="selectBook" data-id="${b.id}">
     <span class="mini-cover" style="--c:${esc(b.coverColor)}">${b.hasCover ? `<img data-cover="${b.id}" alt="">` : esc(b.title[0] || '?')}</span>
-    <span class="bi-text"><strong>${esc(b.title)}</strong><small>${fmtNum(w)} words · ${esc(b.status || '')}</small>
+    <span class="bi-text"><strong>${esc(b.title)}</strong><small>${fmtNum(w)} words · ${esc(b.status || '')}</small>${genresOf(b).length ? `<span class="genre-mini">${genresOf(b).slice(0, 3).map((g) => `<i>${esc(g)}</i>`).join('')}</span>` : ''}
       <span class="progress thin"><i style="width:${pct}%"></i></span></span></button></li>`;
 }
 
 const emptyStudio = () => `<div class="empty-state card-parchment">${icon('quill', 'xl')}<h2>Every library begins with one book.</h2>
   <p>Create a project to track its synopsis, word count, characters and soundtrack.</p><button class="btn btn-primary" data-a="newBook">${icon('plus')} Start a book</button></div>`;
+
+/* ---------------- Genre bubbles ---------------- */
+// Stored as a comma-separated string (b.genre) so older saves keep working; shown and edited as bubbles.
+const GENRES = ['Islamic Romance', 'Romance', 'Action', 'Drama', 'Slice of Life', 'Spiritual', 'Family', 'Mystery', 'Thriller', 'Fantasy', 'Historical', 'Comedy', 'Young Adult', 'Coming of Age', 'Tragedy', 'Adventure'];
+export const genresOf = (b) => String(b?.genre || '').split(',').map((g) => g.trim()).filter(Boolean);
+function genreChips(b) {
+  const gs = genresOf(b);
+  return `<div class="genre-box">
+    ${gs.map((g) => `<span class="genre-chip">${esc(g)}<button type="button" data-a="delGenre" data-v="${esc(g)}" aria-label="Remove ${esc(g)}">${icon('x')}</button></span>`).join('')}
+    <input class="genre-input" list="genre-list" placeholder="${gs.length ? 'Add…' : 'Add a genre…'}" aria-label="Add a genre">
+    <datalist id="genre-list">${GENRES.filter((g) => !gs.includes(g)).map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
+  </div>`;
+}
+function addGenre(input) {
+  const b = book();
+  const add = input.value.split(',').map((g) => g.trim()).filter(Boolean);
+  input.value = '';
+  if (!b || !add.length) return;
+  const gs = genresOf(b);
+  add.forEach((g) => { if (!gs.some((x) => x.toLowerCase() === g.toLowerCase())) gs.push(g); });
+  update(() => (b.genre = gs.join(', ')));
+  setTimeout(() => root.querySelector('.genre-input')?.focus(), 0);
+}
 
 /* ---------------- Overview ---------------- */
 function overview(b) {
@@ -84,7 +143,7 @@ function overview(b) {
       <label class="field"><span>Tagline</span><input class="input" data-f="tagline" value="${esc(b.tagline)}" placeholder="One line that makes someone pick it up"></label>
       <label class="field"><span>Synopsis</span><textarea class="input" rows="5" data-f="synopsis" placeholder="What happens, to whom, and why it matters">${esc(b.synopsis)}</textarea></label>
       <div class="grid3">
-        <label class="field"><span>Genre</span><input class="input" data-f="genre" value="${esc(b.genre || '')}"></label>
+        <div class="field"><span>Genre</span>${genreChips(b)}</div>
         <label class="field"><span>Status</span><select class="input" data-f="status">${['Idea', 'Outlining', 'Drafting', 'Revising', 'Querying', 'Published'].map((x) => `<option ${x === b.status ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
         <label class="field"><span>Word goal</span><input class="input" type="number" min="0" step="1000" data-f="goal" value="${b.goal}"></label>
       </div>
@@ -127,7 +186,8 @@ function manuscript(b) {
     ${ch ? `<div class="ms-editor">
       <div class="row between"><input class="input chapter-title" data-ch="title" value="${esc(ch.title)}" aria-label="Chapter title">
         <button class="icon-btn" data-a="delChapter" data-id="${ch.id}" title="Delete chapter">${icon('trash')}</button></div>
-      <textarea class="manuscript" data-ch="text" spellcheck="true" placeholder="Once, in the reading room…">${esc(ch.text)}</textarea>
+      ${TOOLBAR}
+      <div class="manuscript" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Chapter text" data-ch="html" spellcheck="true" data-placeholder="Once, in the reading room…">${chapterHtml(ch)}</div>
       <div class="ms-status"><span data-live="chWords">${fmtNum(wordCount(ch.text))} words in chapter</span><span>Saved automatically</span></div>
     </div>` : `<div class="empty-state card-parchment"><p>No chapters yet.</p><button class="btn btn-primary" data-a="addChapter">Add a chapter</button></div>`}
   </div>`;
@@ -176,7 +236,9 @@ function charModal(c) {
     body: `<div class="form-grid">
       <label class="field"><span>Name</span><input class="input" name="name" value="${esc(c.name)}" autofocus></label>
       <label class="field"><span>Role</span><select class="input" name="role">${ROLES.map((r) => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <label class="field"><span>Archetype</span><input class="input" name="archetype" value="${esc(c.archetype)}" placeholder="The Reluctant Heir, The Trickster…"></label>
+      <label class="field"><span>Faith journey</span><input class="input" name="archetype" list="journey-list" value="${esc(c.archetype)}" placeholder="Pick one or write your own…">
+        <datalist id="journey-list">${JOURNEYS.map((j) => `<option value="${esc(j)}">`).join('')}</datalist>
+        <small class="muted">Where they stand with their faith, or the change they go through.</small></label>
       <label class="field"><span>Accent colour</span><input class="input" type="color" name="color" value="${esc(c.color)}"></label>
       <label class="field span2"><span>Traits (comma-separated)</span><input class="input" name="traits" value="${esc(c.traits.join(', '))}"></label>
       <label class="field span2"><span>Relationships</span><textarea class="input" rows="2" name="relationships">${esc(c.relationships)}</textarea></label>
@@ -211,7 +273,9 @@ export function toEmbed(url) {
     const h = u.hostname.replace(/^www\./, '');
     if (h.endsWith('spotify.com')) {
       const path = u.pathname.replace(/^\/intl-[a-z-]+/i, '').replace(/^\/embed/, '');
-      return { kind: 'spotify', src: `https://open.spotify.com/embed${path}` };
+      // Spotify draws a compact player at 152px and a full one (with track list) at 352px
+      const compact = /^\/(track|episode)\//.test(path);
+      return { kind: `spotify ${compact ? 'compact' : 'full'}`, src: `https://open.spotify.com/embed${path}` };
     }
     if (h.endsWith('youtube.com') || h === 'youtu.be' || h.endsWith('youtube-nocookie.com')) {
       const list = u.searchParams.get('list');
@@ -226,37 +290,45 @@ export function toEmbed(url) {
 const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac)(\?|$)/i.test(u || '');
 
 function groupName(p) {
-  if (ui.plGroup === 'type') return p.type === 'study' ? 'Study Focus' : 'Book Soundtrack';
-  if (p.groupBy !== ui.plGroup) return 'Other';
+  if (p.groupBy !== ui.plGroup && ui.plGroup !== 'mood') return 'Other';
   if (p.groupBy === 'character') return byId('characters', p.groupValue)?.name || 'Unknown character';
   if (p.groupBy === 'chapter') {
     for (const b of getState().books) { const c = b.chapters.find((x) => x.id === p.groupValue); if (c) return c.title; }
     return 'Unknown chapter';
   }
-  return p.groupValue || 'Untitled mood';
+  if (p.groupBy === 'mood') return p.groupValue || 'Any mood';
+  return ui.plGroup === 'mood' ? 'Any mood' : 'Other';
 }
 
+/** Playlists are split in two: Study (for focus sessions, shared by every book) and this book's Soundtrack. */
 function playlists(b) {
   const s = getState();
-  let list = s.playlists;
-  if (ui.plFilter === 'study') list = list.filter((p) => p.type === 'study');
-  if (ui.plFilter === 'soundtrack') list = list.filter((p) => p.type === 'soundtrack' && p.bookId === b.id);
+  const study = ui.plFilter === 'study';
+  const list = s.playlists.filter((p) => (study ? p.type === 'study' : p.type === 'soundtrack' && p.bookId === b.id));
+  const nStudy = s.playlists.filter((p) => p.type === 'study').length;
+  const nSound = s.playlists.filter((p) => p.type === 'soundtrack' && p.bookId === b.id).length;
+  const groupBy = study ? 'mood' : ui.plGroup;
   const groups = {};
+  const saved = ui.plGroup; ui.plGroup = groupBy;
   list.forEach((p) => (groups[groupName(p)] ||= []).push(p));
+  ui.plGroup = saved;
   const names = Object.keys(groups).sort((a, z) => (a === 'Other') - (z === 'Other') || a.localeCompare(z));
+  const one = names.length === 1;
   return `
+  <div class="pl-split" role="tablist" aria-label="Playlist type">
+    <button class="pl-side ${study ? 'on' : ''}" data-a="plFilter" data-v="study" role="tab" aria-selected="${study}">
+      <span class="pl-side-ic">${icon('timer')}</span><span><strong>Study</strong><small>Focus music for any session · ${nStudy}</small></span></button>
+    <button class="pl-side ${study ? '' : 'on'}" data-a="plFilter" data-v="soundtrack" role="tab" aria-selected="${!study}">
+      <span class="pl-side-ic">${icon('music')}</span><span><strong>Book Soundtrack</strong><small>${esc(b.title)} · ${nSound}</small></span></button>
+  </div>
   <div class="toolbar">
-    <div class="chip-row">
-      <button class="chip ${ui.plFilter === 'all' ? 'on' : ''}" data-a="plFilter" data-v="all">All playlists</button>
-      <button class="chip ${ui.plFilter === 'study' ? 'on' : ''}" data-a="plFilter" data-v="study">Study Focus</button>
-      <button class="chip ${ui.plFilter === 'soundtrack' ? 'on' : ''}" data-a="plFilter" data-v="soundtrack">Soundtrack · ${esc(b.title)}</button>
-    </div>
+    <p class="muted small pl-blurb">${study ? 'Playlists for studying and writing sprints. They belong to you, not to one book.' : `Music for <em>${esc(b.title)}</em>, grouped by mood, character or chapter.`}</p>
     <div class="row gap">
-      <label class="field inline"><span>Group by</span><select class="input sm" data-a="plGroup">${[['type', 'Study vs. Soundtrack'], ['mood', 'Mood'], ['character', 'Character'], ['chapter', 'Chapter']].map(([k, l]) => `<option value="${k}" ${ui.plGroup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn btn-primary" data-a="newPl">${icon('plus')} Playlist</button>
+      ${study ? '' : `<label class="field inline"><span>Group by</span><select class="input sm" data-a="plGroup">${[['mood', 'Mood'], ['character', 'Character'], ['chapter', 'Chapter']].map(([k, l]) => `<option value="${k}" ${ui.plGroup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
+      <button class="btn btn-primary" data-a="newPl" data-type="${study ? 'study' : 'soundtrack'}">${icon('plus')} ${study ? 'Study playlist' : 'Soundtrack playlist'}</button>
     </div>
   </div>
-  ${names.map((n) => `<h3 class="group-title">${esc(n)}</h3><div class="pl-grid">${groups[n].map(plCard).join('')}</div>`).join('') || `<div class="empty-state card-parchment">${icon('music', 'xl')}<p>No playlists here yet. Paste a Spotify or YouTube link, or build a track list.</p></div>`}`;
+  ${names.map((n) => `${one && n === 'Any mood' ? '' : `<h3 class="group-title">${esc(n)}</h3>`}<div class="pl-grid">${groups[n].map(plCard).join('')}</div>`).join('') || `<div class="empty-state card-parchment">${icon('music', 'xl')}<p>${study ? 'No study playlists yet.' : `No soundtrack for ${esc(b.title)} yet.`} Paste a Spotify or YouTube link, or build a track list.</p></div>`}`;
 }
 
 function plCard(p) {
@@ -289,10 +361,11 @@ function groupNameChapter(id) {
   return '';
 }
 
-function plModal(p) {
+function plModal(p, preset = {}) {
   const b = book();
   const isNew = !p;
-  p = p || { id: uid(), name: '', type: 'soundtrack', bookId: b?.id || null, groupBy: 'mood', groupValue: '', embedUrl: '', description: '', tracks: [] };
+  const type = preset.type || 'soundtrack';
+  p = p || { id: uid(), name: '', type, bookId: type === 'study' ? null : b?.id || null, groupBy: 'mood', groupValue: '', embedUrl: '', description: '', tracks: [] };
   const valueField = (groupBy, bookId) => {
     const s = getState();
     if (groupBy === 'character') return `<select class="input" name="groupValue">${s.characters.filter((c) => !bookId || c.bookId === bookId).map((c) => `<option value="${c.id}" ${c.id === p.groupValue ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">(no characters)</option>'}</select>`;
@@ -329,7 +402,8 @@ function plModal(p) {
           const d = formData(m);
           if (!d.name.trim()) { toast('Name the playlist first.', { kind: 'error' }); return false; }
           if (d.embedUrl && !toEmbed(d.embedUrl)) toast('That link can’t be embedded, so it will open in a new tab instead.', { kind: 'info' });
-          const next = { ...p, ...d, name: d.name.trim(), bookId: d.bookId || null, groupValue: d.groupValue || '' };
+          const next = { ...p, ...d, name: d.name.trim(), bookId: d.type === 'study' ? null : d.bookId || null, groupValue: d.groupValue || '' };
+          if (next.type !== ui.plFilter) ui.plFilter = next.type; // show the side it was saved to
           update((s) => {
             const i = s.playlists.findIndex((x) => x.id === p.id);
             if (i >= 0) s.playlists[i] = next; else s.playlists.push(next);
@@ -379,7 +453,7 @@ async function onClick(e) {
     case 'chapter': ui.chapterId = id; return render();
     case 'addChapter': {
       const nid = uid();
-      update(() => b.chapters.push({ id: nid, title: `Chapter ${b.chapters.length + 1}`, text: '' }));
+      update(() => b.chapters.push({ id: nid, title: `Chapter ${b.chapters.length + 1}`, text: '', html: '' }));
       ui.chapterId = nid; render();
       return setTimeout(() => root.querySelector('.manuscript')?.focus(), 30);
     }
@@ -402,7 +476,8 @@ async function onClick(e) {
       if (await confirmBox(`Remove ${byId('characters', id)?.name}?`)) update((s) => (s.characters = s.characters.filter((c) => c.id !== id)));
       return;
     case 'plFilter': ui.plFilter = el.dataset.v; return render();
-    case 'newPl': return plModal(null);
+    case 'delGenre': { const g = el.dataset.v; return update(() => (b.genre = genresOf(b).filter((x) => x !== g).join(', '))); }
+    case 'newPl': return plModal(null, { type: el.dataset.type });
     case 'editPl': return plModal(byId('playlists', id));
     case 'delPl':
       if (await confirmBox(`Delete the playlist “${byId('playlists', id)?.name}”?`)) update((s) => (s.playlists = s.playlists.filter((p) => p.id !== id)));
@@ -428,11 +503,21 @@ function onInput(e) {
     if (f === 'coverColor') root.querySelectorAll('.cover, .book-item.on .mini-cover').forEach((x) => x.style.setProperty('--c', v));
     return;
   }
+  if (e.target.dataset.ch === 'html') return saveManuscript(e.target);
   const ch = b.chapters.find((c) => c.id === ui.chapterId);
   if (ch && e.target.dataset.ch) {
     update(() => (ch[e.target.dataset.ch] = e.target.value), { silent: true });
     paintWords(b, ch);
   }
+}
+
+/** Save the editor page into the open chapter: formatted html plus plain text for word counts. */
+function saveManuscript(page) {
+  const b = book();
+  const ch = b?.chapters.find((c) => c.id === ui.chapterId);
+  if (!ch) return;
+  update(() => { ch.html = sanitize(page.innerHTML); ch.text = htmlToText(page); }, { silent: true });
+  paintWords(b, ch);
 }
 
 function paintWords(b, ch) {
@@ -450,6 +535,7 @@ function paintWords(b, ch) {
 async function onChange(e) {
   const t = e.target;
   if (t.dataset.f) return update(() => {}); // commit + full refresh (sidebar etc.)
+  if (t.matches('.genre-input')) return addGenre(t); // picked from the suggestions or left the box
   if (t.dataset.a === 'plGroup') { ui.plGroup = t.value; return render(); }
   if (t.dataset.a === 'cover' && t.files[0]) {
     const b = book();
@@ -496,7 +582,7 @@ function newBook() {
           const title = d.title.trim() || 'Untitled Manuscript';
           const colors = ['#2f5a4a', '#5a2e22', '#3b3f6b', '#6b4b2a', '#4a2d4f'];
           update((s) => {
-            s.books.push({ id, title, tagline: '', synopsis: '', genre: '', status: 'Idea', goal: Number(d.goal) || 70000, extraWords: 0, coverColor: colors[s.books.length % colors.length], hasCover: false, chapters: [{ id: uid(), title: 'Chapter 1', text: '' }], wordLog: [], createdAt: Date.now() });
+            s.books.push({ id, title, tagline: '', synopsis: '', genre: '', status: 'Idea', goal: Number(d.goal) || 70000, extraWords: 0, coverColor: colors[s.books.length % colors.length], hasCover: false, chapters: [{ id: uid(), title: 'Chapter 1', text: '', html: '' }], wordLog: [], createdAt: Date.now() });
             ensureFolder(s, 'book', id, title, colors[s.books.length % colors.length]);
             s.settings.activeBookId = id;
           });

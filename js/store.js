@@ -44,10 +44,11 @@ function defaults() {
       laptopCourseId: null,
       scratchOpen: false,
       customBg: false, // timestamp when a custom background image is stored
-      bgMode: 'scene', // without an upload: 'scene' (painted study desk), 'art' (painted library + desk items) or 'drawn'
-      sceneV: 2, // bumped when a new default scene ships, so older saves switch to it once
+      spots: {}, // where the clock, laptop screen, lamp… sit on the picture (js/spots.js)
       bgPos: 'center',
       autoTheme: true, // recolour the app from the background picture
+      google: { clientId: '', connectedOnce: false }, // Google Calendar + Drive (js/google.js)
+      themeStrength: 'rich', // 'soft' | 'rich' | 'vivid': how strongly the picture's colours tint the app
       theme: null, // { h, s, h2, s2 } read from the picture by js/theme.js
       themeKey: null, // which picture `theme` was read from (see js/background.js)
     },
@@ -59,6 +60,8 @@ function defaults() {
     events: [],
     courses: [],
     tasks: [],
+    classes: [], // weekly timetable, see js/schedule.js
+    googleEvents: [], // read-only copy of Google Calendar events (js/google.js)
     folders: [],
     files: [],
     sprints: [],
@@ -104,7 +107,7 @@ function seed(s) {
   const isolde = uid(), corvin = uid();
   s.characters.push(
     {
-      id: isolde, bookId, name: 'Isolde Vane', role: 'Protagonist', archetype: 'The Keeper',
+      id: isolde, bookId, name: 'Isolde Vane', role: 'Protagonist', archetype: 'The Steadfast: holding to istiqamah',
       traits: ['meticulous', 'quietly stubborn', 'afraid of forgetting'],
       relationships: 'Apprentice to Corvin Hale; estranged from her sister Mara.',
       quote: 'Every book remembers who opened it last.',
@@ -113,7 +116,7 @@ function seed(s) {
       spoiler: true, color: '#6cb89a',
     },
     {
-      id: corvin, bookId, name: 'Corvin Hale', role: 'Mentor', archetype: 'The Trickster Sage',
+      id: corvin, bookId, name: 'Corvin Hale', role: 'Mentor', archetype: 'The Mentor: a murabbi who guides',
       traits: ['charming', 'evasive', 'collects pocket watches'],
       relationships: 'Head Archivist; knows more about Isolde’s past than he admits.',
       quote: 'A closed book is still a story. It is simply a patient one.',
@@ -128,7 +131,7 @@ function seed(s) {
       id: uid(), name: 'Rain on Tall Windows', type: 'study', bookId: null, groupBy: 'mood', groupValue: 'Calm focus',
       embedUrl: '', description: 'Low, steady, wordless — for long reading sessions.',
       tracks: [
-        { id: uid(), title: 'Library rain (in-app ambience)', artist: 'Sunlit Quill', url: '' },
+        { id: uid(), title: 'Library rain (in-app ambience)', artist: 'Nurel’s Nook', url: '' },
         { id: uid(), title: 'Gymnopédie No. 1', artist: 'Erik Satie', url: '' },
         { id: uid(), title: 'Clair de Lune', artist: 'Claude Debussy', url: '' },
       ],
@@ -149,6 +152,12 @@ function seed(s) {
     { id: psy, name: 'Cognitive Psychology', code: 'PSY 230', instructor: 'Prof. Lindqvist', color: '#6cb89a' }
   );
   s.settings.laptopCourseId = lit;
+  s.classes.push(
+    { id: uid(), courseId: lit, day: 1, start: '09:00', end: '10:30', kind: 'Lecture', room: 'Hall B2', title: '' },
+    { id: uid(), courseId: lit, day: 3, start: '09:00', end: '10:30', kind: 'Lecture', room: 'Hall B2', title: '' },
+    { id: uid(), courseId: psy, day: 2, start: '11:00', end: '12:30', kind: 'Lecture', room: 'Sci 104', title: '' },
+    { id: uid(), courseId: psy, day: 4, start: '14:00', end: '15:00', kind: 'Tutorial', room: 'Sci 210', title: '' }
+  );
 
   const fLit = uid(), fPsy = uid(), fBook = uid();
   s.folders.push(
@@ -198,7 +207,7 @@ function seed(s) {
 function merge(base, saved) {
   const out = { ...base, ...saved };
   out.settings = { ...base.settings, ...(saved.settings || {}) };
-  if ((saved.settings?.sceneV || 1) < base.settings.sceneV) { out.settings.bgMode = base.settings.bgMode; out.settings.sceneV = base.settings.sceneV; }
+  delete out.settings.bgMode; delete out.settings.sceneV; // old library backgrounds are gone: everyone gets a desk picture
   out.timer = { ...base.timer, ...(saved.timer || {}) };
   for (const k of Object.keys(base)) if (Array.isArray(base[k]) && !Array.isArray(out[k])) out[k] = [];
   return out;

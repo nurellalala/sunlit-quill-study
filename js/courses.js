@@ -8,6 +8,7 @@ import { navigate, current } from './router.js';
 import { eventModal, courseModal } from './calendar.js';
 import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
 import { blobURL, delBlob } from './db.js';
+import { schedulePage, classModal, courseTimes } from './schedule.js';
 
 let root;
 const TYPE_ICON = { pdf: 'pdf', image: 'image', doc: 'file', note: 'note', link: 'link', media: 'music', other: 'file' };
@@ -36,8 +37,11 @@ export function mountCourses(el) {
   subscribe(() => current().view === 'courses' && render());
 }
 
+const onSchedule = () => current().sub === 'schedule';
+
 function selected() {
   const s = getState();
+  if (onSchedule()) return null;
   return byId('courses', current().sub) || s.courses[0] || null;
 }
 
@@ -59,15 +63,16 @@ export function render() {
   const c = selected();
   root.innerHTML = `
     <div class="view-head">
-      <div><p class="eyebrow">Courses</p><h1>${c ? esc(c.name) : 'Your courses'}</h1></div>
+      <div><p class="eyebrow">Courses</p><h1>${onSchedule() ? 'Class schedule' : c ? esc(c.name) : 'Your courses'}</h1></div>
       <div class="row gap wrap">
         <div class="course-pills" role="tablist" aria-label="Courses">
+          <button class="course-pill sched ${onSchedule() ? 'on' : ''}" data-a="pick" data-id="schedule" role="tab" aria-selected="${onSchedule()}">${icon('timer')} Schedule</button>
           ${s.courses.map((x) => `<button class="course-pill ${x.id === c?.id ? 'on' : ''}" style="--c:${esc(x.color)}" data-a="pick" data-id="${x.id}" role="tab" aria-selected="${x.id === c?.id}"><i></i>${esc(x.code || x.name)}</button>`).join('')}
         </div>
         <button class="btn btn-primary" data-a="addCourse">${icon('plus')} Course</button>
       </div>
     </div>
-    ${c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
+    ${onSchedule() ? schedulePage() : c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
   root.querySelectorAll('img[data-thumb]').forEach(async (img) => { const u = await blobURL(`file:${img.dataset.thumb}`); if (u) img.src = u; });
 }
 
@@ -97,7 +102,8 @@ function coursePage(s, c) {
     <section class="course-hero card-parchment" style="--accent:${esc(c.color)}">
       <div class="ch-title">
         <span class="ch-badge">${icon('cap')}</span>
-        <div><p class="eyebrow">${esc(c.code || 'Course')}</p><h2>${esc(c.name)}</h2>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}</div>
+        <div><p class="eyebrow">${esc(c.code || 'Course')}</p><h2>${esc(c.name)}</h2>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}
+          <p class="small ch-times">${icon('timer')} ${courseTimes(c.id) ? esc(courseTimes(c.id)) : 'No classes yet'} <button class="link-btn" data-a="addClass">+ class</button></p></div>
         <div class="card-tools"><button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit course">${icon('edit')}</button>
           <button class="icon-btn sm" data-a="delCourse" data-id="${c.id}" aria-label="Delete course">${icon('trash')}</button></div>
       </div>
@@ -160,12 +166,28 @@ async function onClick(e) {
   const c = selected();
   switch (a) {
     case 'pick': return navigate('courses', id);
+    case 'addClass': {
+      if (e.target.closest('.tt-class')) return;
+      const preset = { courseId: c?.id };
+      if (el.dataset.day != null) {
+        // clicked an empty spot in the timetable: start at that half hour
+        preset.day = Number(el.dataset.day);
+        const g = el.closest('.tt-grid'), r = el.getBoundingClientRect();
+        const from = +g.dataset.from, to = +g.dataset.to;
+        const m = Math.round((from + ((e.clientY - r.top) / r.height) * (to - from)) / 30) * 30;
+        const hm = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+        preset.start = hm(Math.min(m, 22 * 60)); preset.end = hm(Math.min(m, 22 * 60) + 60);
+      }
+      return classModal(null, preset);
+    }
+    case 'editClass': e.stopPropagation(); return classModal(getState().classes.find((x) => x.id === id));
     case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id));
     case 'editCourse': return courseModal(c);
     case 'delCourse': {
       if (!(await confirmBox(`Delete ${c.name} and its tasks? Its folder and files are kept as a custom folder.`))) return;
       update((s) => {
         s.courses = s.courses.filter((x) => x.id !== c.id);
+        s.classes = s.classes.filter((x) => x.courseId !== c.id);
         s.tasks = s.tasks.filter((t) => t.courseId !== c.id);
         s.events.forEach((ev) => { if (ev.courseId === c.id) ev.courseId = ''; });
         const f = s.folders.find((x) => x.kind === 'course' && x.refId === c.id);

@@ -1,32 +1,37 @@
-# Sunlit Quill & Study
+# Nurel’s Nook
+
+*study desk & book studio*
 
 ![The desk](docs/desk.png)
 
-A single-page app for studying and writing at a desk in a grand library reading room. It combines:
+A single-page app for studying and writing at a cosy painted desk. It combines:
 
-- **The desk (first-person view).** A drawn reading room with curved balconies, thousands of book spines, stone columns, wrought-iron railings and distant green lamps. In the foreground is your table with interactive props:
-  - **Green library lamp.** Click it to cycle *warm → focus → off*. Focus mode dims the hall and brightens the pool of light on the desk.
-  - **Brass desk clock.** This is the Pomodoro timer: click to start or pause.
-  - **Two library cats.** One is curled by the lamp and one lounges on the balcony. Both breathe, twitch their ears and react when clicked (they purr and meow, with synthesized sound).
-  - **Notebook.** Click it to open the quick-note scratchpad.
-  - **Coffee and papers.** The coffee steams and the papers flutter.
-  - **Open laptop.** A quick view of your manuscript, a course folder or the calendar.
-  - **Ambience.** Dust motes drift through the lamplight and sunbeams. Optional procedural ambience plays rain, room tone and the odd page turn.
+- **The desk.** A painted desk picture (the bundled study desk, or your own) that comes alive:
+  - **The clock** shows the Pomodoro timer on its blank face: click to start or pause.
+  - **The laptop** shows your manuscript, a course or today's calendar and classes on its screen, warped to the screen's angle.
+  - **The lamp** cycles *warm → focus → off*.
+  - **The cat** curls up on the desk and wakes up when you pet it (it purrs, with synthesized sound).
+  - **The notebook** opens the quick-note scratchpad, and **the mug** steams.
+  - **Ambience.** Dust motes drift through the lamplight. Optional procedural ambience plays rain, room tone and the odd page turn.
   - **Clean desk** (on by default, `P` or the eye button toggles it): the desk shows no buttons, just the clock with your Pomodoro time. Move the mouse to the top edge (or tap it on a phone) and the top bar slides in. Laptop tabs appear when you hover the laptop. Reminder banners still show.
 - **Pomodoro & writing sprints.** Presets of 25/5, 50/10 and 90/20, or custom minutes, with long breaks every N sessions, a session counter, a brass chime and auto-start. Sprint mode counts the words you type in the manuscript editor and logs them to the book.
-- **Book Studio.** Book projects with title, tagline, synopsis, cover upload, status, word goal and progress, a chapter-based manuscript editor and a 14-day word chart.
-  - **Characters.** Role, archetype, traits, relationships, quote and aesthetic, plus a plot twist that is blurred as a spoiler until you click it.
-  - **Playlists.** Spotify, YouTube or SoundCloud embeds, or your own track lists (links or uploaded audio files). Filter by *Study Focus* or *Book Soundtrack*, and group by mood, character or chapter.
+- **Book Studio.** Book projects with title, tagline, synopsis, cover upload, status, word goal and progress, genres as tidy bubbles (type one and press Enter or comma), a chapter-based manuscript and a 14-day word chart.
+  - **Manuscript formatting.** A toolbar for **bold**, *italic*, underline, strikethrough, headings, quotes, lists, scene breaks (✦), align left/centre/right/justify, and **left-to-right / right-to-left** paragraphs for Arabic. Arabic text uses the *Amiri* font. Pasting from Word or Google Docs keeps bold, italics and paragraphs and drops the rest. Word counts and sprints count the text only.
+  - **Characters.** Role, **faith journey** (for example *The Seeker: searching for hidayah*, *The Returner: finding tawbah after a fall*, *The Steadfast: holding to istiqamah*, or write your own), traits, relationships, quote and aesthetic, plus a plot twist that is blurred as a spoiler until you click it.
+  - **Playlists**, split in two: **Study** playlists (for any focus session, shared by all books) and each book's **Soundtrack** (grouped by mood, character or chapter). Spotify, YouTube or SoundCloud embeds, or your own track lists (links or uploaded audio files). Spotify tracks use the compact player and playlists the full one, with no black block underneath.
 - **Calendar & Important Dates.**
   - Month and week views with markers for each category. Click a day to see or add items.
   - The Important Date Tracker shows live countdown badges (*Today*, *Tomorrow*, *N days*, *overdue*), tags (*Course Deadline*, *Exam*, *Book Milestone*, *Personal*), checkboxes and filters.
   - **Reminder lead times** per date: *On the day*, *1 day*, *3 days*, *1 week* before, or custom hours/days. Reminders use **Web Notifications** when allowed. Otherwise, or as well, they appear as an in-app banner. Each reminder fires once.
+- **Class schedule** (Courses → *Schedule*). A weekly timetable: add a class with its course, days, start and end time, type (lecture, tutorial, lab, seminar, halaqah…) and room. Click an empty spot in a day to add a class at that time, or a class to edit it. Today is highlighted with a red *now* line, the next class is shown at the top, each course page lists its class times, and today's classes appear on the laptop.
 - **Courses** (its own tab). Pick a course from the pills at the top to see one page with everything for it: tasks done and the next deadline, a task list with due dates, **Exams & deadlines** (they appear on the calendar and get reminders), and the course's **Files**. Click any file to open it: PDFs, images, text, audio and video preview right there, and everything has a Download button. Upload with the button or by dropping files on the Files card, or add a link.
 - **Course & Book Folders.** Every course and every book gets its own folder automatically, and you can add custom folders. You can upload any file (stored in **IndexedDB**), add links and write notes. You can preview images, PDFs, text, audio and video, search, filter by type, move and rename. Drag and drop is supported.
-- **Background.** The default is the painted **Study desk** scene (`assets/bg/study-desk.webp`): the desk is part of the picture, and the timer sits on the painted clock, the laptop view on the painted screen, and the cat on the pink plan note. The lamp, notebook and mug are click spots. In *Settings → Background* you can also pick the *Painted library* (`assets/bg/library.webp`, with separate desk items; its balcony cat meows when clicked), the *Drawn library* (canvas), or *Upload image* to put your own picture behind the desk items. Uploads are stored in IndexedDB and included in backups. *Show* picks which part of the image stays visible. With **Match app colours to the picture** on (the default), the app reads the picture's main colours and recolours the menus, panels, cards and buttons to match, so a green picture gives a green theme (`js/theme.js`).
+- **Background.** The default is the painted **Study desk** (`assets/bg/study-desk.webp`). In *Settings → Background* you can **upload your own desk picture**. It is used exactly like the study desk (no extra desk items are drawn on top), as long as it has an **empty clock face**, an **empty laptop screen** and a **lamp**: the app finds them by itself (`js/detect.js`) and puts the timer on the clock, the laptop view on the screen and the light switch on the lamp. If something is missed or a little off, **Adjust spots** lets you drag the clock, the screen's four corners, the lamp, the cat, and optionally a notebook and a mug onto the picture. Uploads are stored in IndexedDB and included in backups. *Show* picks which part of the image stays visible.
+- **Colours from your picture.** With **Match app colours to the picture** on (the default), the app picks up to five colours from the picture and recolours the menus, panels, cards, text and buttons to match, so a green picture gives a green theme (`js/theme.js`). **Soft / Rich / Vivid** sets how strongly. The swatches show the app colours and the colours found in the picture.
 - **Backups.** *Settings → Export backup* saves everything, including uploaded files, to a single JSON file. *Import* restores it.
+- **Google Calendar & Google Drive** (optional, *Settings → Google Calendar & Drive*). *Sync calendar* copies your dates to your Google Calendar (with their reminders, updated on each sync) and shows your Google events in the app's calendar. *Back up to Drive* saves the full backup in the app's private Drive folder, and *Restore from Drive* brings it back. This needs a free Google OAuth Client ID (steps below). Without it, *Download dates as .ics* gives a file that Google Calendar, Apple Calendar or Outlook can import.
 
-All data stays in your browser (`localStorage` for data, `IndexedDB` for files). There is no server and no account.
+All data stays in your browser (`localStorage` for data, `IndexedDB` for files). There is no server and no account. Google is only contacted if you connect it.
 
 ---
 
@@ -56,6 +61,18 @@ Then open <http://localhost:5173> (or the URL printed by your server).
 
 > **Notifications:** browsers only allow notifications on `https://` or `http://localhost`. Click **Enable reminders** on the Calendar page (or use Settings) and accept the permission prompt. If you decline, reminders still show as in-app banners while the tab is open. Browsers cannot deliver reminders while the tab is closed; doing that would need a push server.
 
+### Connecting Google (Calendar + Drive)
+
+Google only lets a web page use your Calendar and Drive through a *Client ID* that you create once:
+
+1. Open <https://console.cloud.google.com/> and create a project (any name).
+2. In **APIs & Services → Library**, enable **Google Calendar API** and **Google Drive API**.
+3. In **OAuth consent screen**, choose *External*, fill in an app name and your email, and add your own Gmail address under **Test users**.
+4. In **Credentials → Create credentials → OAuth client ID**, choose *Web application*. Under **Authorized JavaScript origins** add the address you open the app at, for example `http://localhost:5173` or your GitHub Pages address.
+5. Copy the Client ID into *Settings → Google Calendar & Drive* and press **Connect Google**.
+
+The app asks for two permissions: *see and edit events on your calendars* (to add your dates and show your events) and *its own app data in Drive* (it cannot see your other Drive files). The sign-in lasts about an hour; press Connect again after that.
+
 ### Keyboard shortcuts
 
 | Key | Action |
@@ -77,34 +94,39 @@ sunlit-quill-study/
 ├── index.html          # shell: scene, HUD, view containers, toasts, modals
 ├── favicon.svg
 ├── assets/
-│   ├── bg/study-desk.webp # default scene: library + painted desk
-│   ├── bg/library.webp # painted library wallpaper (used with the separate desk items)
-│   └── desk/           # painted desk props (transparent WebP) + tabletop
+│   ├── bg/study-desk.webp # the default painted desk picture
+│   └── desk/           # the cat (sleeping + awake, transparent WebP)
 ├── css/
 │   ├── base.css        # design tokens, typography, buttons, forms, cards, modal, toast
-│   ├── scene.css       # library scene, desk prop positions, cat & lamp animations, laptop
-│   └── panels.css      # HUD, drawer, scratchpad, Studio, Calendar, Folders, responsive
+│   ├── scene.css       # desk stage, clock face, cat, steam, laptop UI
+│   └── panels.css      # HUD, drawer, scratchpad, Studio, editor, Courses, schedule, Calendar, Folders
 └── js/
     ├── main.js         # entry: mounts everything, routing, keyboard shortcuts
     ├── store.js        # app state (localStorage), seed data, domain helpers, constants
     ├── db.js           # IndexedDB blob storage (uploads, covers, audio) + object URLs
-    ├── router.js       # tiny hash router: #/desk, #/studio/<tab>, #/courses/<courseId>, #/calendar, #/vault/<folderId>
+    ├── router.js       # hash router: #/desk, #/studio/<tab>, #/courses/<courseId|schedule>, #/calendar, #/vault/<folderId>
     ├── ui.js           # toast(), modal(), confirmBox(), promptBox(), formData()
     ├── util.js         # dates, formatting, escaping, PRNG, download helpers
     ├── icons.js        # inline SVG icon set
     ├── audio.js        # Web Audio: chime, page turn, purr, meow, rain/room ambience
-    ├── scene.js        # canvas library backdrop, dust motes, prop interactions, clock face
-    ├── scene-art.js    # desk picture paths + SVG overlays (clock face, steam, balcony cat)
-    ├── background.js   # which background is shown (painted / drawn / upload) + its theme
+    ├── scene.js        # the desk stage: places the props on the picture's spots, dust, interactions
+    ├── scene-art.js    # desk picture paths + SVG overlays (clock face, steam)
+    ├── spots.js        # where the clock, screen, lamp, cat… sit on the picture
+    ├── detect.js       # finds the blank clock face, blank screen and lamp in an uploaded picture
+    ├── spot-editor.js  # Settings → Adjust spots (drag the spots onto the picture)
+    ├── background.js   # which picture is shown (study desk / upload) + its theme
+    ├── theme.js        # automatic colour theme read from the background picture
     ├── laptop.js       # quick-view portal on the desk laptop
     ├── scratchpad.js   # floating sticky-note scratchpad (file notes into folders)
     ├── hud.js          # top bar, timer drawer, settings & backup modal
     ├── timer.js        # Pomodoro + writing-sprint engine (timestamp-based, survives reloads)
     ├── reminders.js    # lead-time reminder engine + Notification API / banner fallback
     ├── backup.js       # JSON export/import including IndexedDB files
-    ├── theme.js        # automatic colour theme read from the background picture
+    ├── google.js       # Google sign-in, Calendar sync, Drive backup, .ics export
     ├── studio.js       # Book Studio: overview, manuscript, characters, playlists
+    ├── editor.js       # manuscript formatting: toolbar, commands, clean paste
     ├── courses.js      # Courses: per-course tasks, exams & deadlines, files (click to open)
+    ├── schedule.js     # weekly class timetable
     ├── calendar.js     # month/week calendar, Important Date Tracker, course-date editor
     └── vault.js        # course/book/custom folders and file management
 ```
@@ -128,13 +150,11 @@ sunlit-quill-study/
   1. Add `<section class="view" id="view-foo" data-view="foo">` to `index.html`.
   2. Create `js/foo.js` exporting `mountFoo(el)` and `render()`.
   3. Register it in `VIEWS` (`js/router.js`), `NAV` (`js/hud.js`) and `renderers` (`js/main.js`).
-- **Add a desk prop:** put a transparent PNG/WebP in `assets/desk/`, add its path to `ART` in `js/scene-art.js`, place it in `initScene()` (`js/scene.js`) as a `.prop` with `left`/`bottom`/`width` set in `css/scene.css` (the *positions* block), then wire a click in `wireProps()`.
-- **Swap the desk art:** replace any file in `assets/desk/` with your own picture of the same kind (transparent background). The clock face and laptop UI are overlaid by percentage on the blank dial/screen: if your clock or laptop is shaped differently, adjust `.clock-face` and `.lt-screen` in `css/scene.css`. The tabletop (`tabletop.webp`) is stretched to fill the desk. Pictures with a white background can be cut out with any background-remover before dropping them in.
-- **Use a different study-desk picture:** replace `assets/bg/study-desk.webp` (keep the clock face and laptop screen blank). If its layout differs, adjust the percentages in the *Study-desk scene* block at the end of `css/scene.css` (`.stage > .clock`, `.laptop`, `.lamp`, `.notebook`, `.coffee`, `.desk-cat`) and `SCENE` (the picture's pixel size) in `js/scene.js`.
-- **Change the default wallpaper:** replace `assets/bg/library.webp`. If it has a cat you want clickable, update `ART_CAT` in `js/scene.js` (its position as fractions of the picture).
-- **Change the look:** the palette and fonts are CSS variables at the top of `css/base.css`. The library backdrop is drawn procedurally in `drawLibrary()`. Tweak `tiers`, `spineHues` or the column positions to restyle the hall.
+- **Use a different default desk picture:** replace `assets/bg/study-desk.webp` (keep the clock face and laptop screen blank) and update `SCENE_SPOTS` in `js/spots.js` (the picture's pixel size, then each spot as fractions of the picture). The easiest way to get the numbers: upload the picture in Settings, fix anything in *Adjust spots*, and copy `settings.spots.custom` from `localStorage`.
+- **Tune the detection:** `js/detect.js` joins neighbouring pixels of nearly the same colour into flat regions (outlines stop them), then picks the roundest light region as the clock, the largest four-cornered region as the screen, and the brightest light-under-a-shade spot as the lamp. The thresholds are at the top of each `find…` function.
+- **Change the look:** the palette and fonts are CSS variables at the top of `css/base.css` (the automatic theme overrides the colours).
 - **Add a new embed provider:** extend `toEmbed()` in `js/studio.js`.
-- **Data migrations:** state is versioned (`state.version`). `merge()` in `store.js` fills in new default keys for old saves. Bump the version and transform old data there if you change shapes.
+- **Data migrations:** state is versioned (`state.version`). `merge()` in `store.js` fills in new default keys for old saves. Bump the version and transform old data there if you change shapes. (The storage key is still `sunlit-quill-study:v1`, the project's first name, so nothing is lost.)
 
 ## Browser support
 

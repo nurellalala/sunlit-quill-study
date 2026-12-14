@@ -1,6 +1,7 @@
 // Calendar (month/week), Important Date Tracker with countdowns and reminder lead-times,
 // and course tasks on the grid (the course pages themselves are in js/courses.js).
 import { getState, update, subscribe, byId, ensureFolder, folderFor, CATEGORIES, TAGS, LEAD_PRESETS, leadLabel } from './store.js';
+import { googleOn, syncCalendar, isConnected as gConnected, clientId as gClientId } from './google.js';
 import { esc, uid, ymd, parseYmd, addDays, todayStr, countdown, fmtDate, fmtTime } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
@@ -25,7 +26,7 @@ function itemsOn(date) {
   const s = getState();
   const evs = s.events.filter((e) => e.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const tasks = s.tasks.filter((t) => t.due === date);
-  return { evs, tasks };
+  return { evs, tasks, gevs: googleOn(date) };
 }
 
 export function render() {
@@ -45,12 +46,13 @@ export function render() {
           <button class="btn btn-sm btn-ghost" data-a="today">Today</button>
           <button class="icon-btn" data-a="next" aria-label="Next">${icon('chevR')}</button></div>
         <button class="btn ${notifOn ? 'btn-emerald' : ''}" data-a="notif" title="Browser permission: ${perm}">${icon('bell')} ${notifOn ? (perm === 'granted' ? 'Notifications on' : 'In-app reminders') : 'Enable reminders'}</button>
+        <button class="btn" data-a="gsync" title="Copy your dates to Google Calendar and show your Google events here">${icon('calendar')} ${s.googleEvents?.length || gConnected() ? 'Sync Google' : 'Google Calendar'}</button>
         <button class="btn btn-primary" data-a="add">${icon('plus')} Add date</button>
       </div>
     </div>
     <div class="cal-layout">
       <div class="cal-main card-parchment">${ui.mode === 'month' ? month() : week()}
-        <div class="legend">${Object.entries(CATEGORIES).map(([, c]) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('')}<span><i class="task-dot"></i>Course task</span></div>
+        <div class="legend">${Object.entries(CATEGORIES).map(([, c]) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('')}<span><i class="task-dot"></i>Course task</span>${s.googleEvents?.length ? '<span><i style="background:#4285f4"></i>Google Calendar</span>' : ''}</div>
       </div>
       <div class="cal-side">
         ${agenda()}
@@ -61,8 +63,9 @@ export function render() {
 }
 
 function cell(date, outside) {
-  const { evs, tasks } = itemsOn(date);
+  const { evs, tasks, gevs } = itemsOn(date);
   const all = [
+    ...gevs.map((g) => `<span class="pill gev" style="--c:#4285f4">${g.time ? `<b>${fmtTime(g.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(g.title)}</span>`),
     ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${fmtTime(e.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(e.title)}</span>`),
     ...tasks.map((t) => `<span class="pill task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}">☐ ${esc(t.title)}</span>`),
   ];
@@ -90,12 +93,13 @@ function week() {
   const start = weekStart(ui.cursor);
   return `<div class="week-grid">${Array.from({ length: 7 }, (_, i) => {
     const d = ymd(addDays(start, i));
-    const { evs, tasks } = itemsOn(d);
+    const { evs, tasks, gevs } = itemsOn(d);
     return `<div class="wcol ${d === todayStr() ? 'today' : ''} ${d === ui.selected ? 'selected' : ''}">
       <button class="wcol-head" data-a="day" data-d="${d}"><span>${WEEKDAYS[i]}</span><strong>${parseYmd(d).getDate()}</strong></button>
       <div class="wcol-body">
         ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color}" data-a="edit" data-id="${e.id}">
           ${e.time ? `<small>${fmtTime(e.time)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
+        ${gevs.map((g) => `<a class="wev gev" style="--c:#4285f4" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTime(g.time)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
         ${tasks.map((t) => `<div class="wev task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}"><span>☐ ${esc(t.title)}</span></div>`).join('')}
         <button class="wadd" data-a="add" data-d="${d}" aria-label="Add on ${fmtDate(d)}">${icon('plus')}</button>
       </div></div>`;
@@ -103,7 +107,7 @@ function week() {
 }
 
 function agenda() {
-  const { evs, tasks } = itemsOn(ui.selected);
+  const { evs, tasks, gevs } = itemsOn(ui.selected);
   return `<section class="card-parchment agenda">
     <div class="row between"><h3>${fmtDate(ui.selected, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>
       <button class="btn btn-sm" data-a="add" data-d="${ui.selected}">${icon('plus')} Add</button></div>
@@ -118,7 +122,9 @@ function agenda() {
       </li>`).join('')}
       ${tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-a="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''}><span></span></label>
         <div class="ag-main"><strong>${esc(t.title)}</strong><small>Task · ${esc(byId('courses', t.courseId)?.name || '')}</small></div></li>`).join('')}
-      ${!evs.length && !tasks.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
+      ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" title="From Google Calendar">G</span>
+        <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTime(g.time) + ' · ' : ''}Google Calendar</small></a></li>`).join('')}
+      ${!evs.length && !tasks.length && !gevs.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
     </ul>
   </section>`;
 }
@@ -308,6 +314,16 @@ async function onClick(e) {
     case 'delTask': return update((s) => (s.tasks = s.tasks.filter((t) => t.id !== id)));
     case 'folder': return navigate('vault', id);
     case 'goCourses': return navigate('courses');
+    case 'gsync': {
+      if (!gClientId()) {
+        toast('Connect your Google account once in Settings → Google Calendar & Drive.', { title: 'Google Calendar', actions: [{ label: 'Open settings', onClick: () => document.querySelector('[data-act="settings"]')?.click() }] });
+        return;
+      }
+      el.disabled = true;
+      try { await syncCalendar(); } catch (err) { toast(err.message, { title: 'Google', kind: 'error', timeout: 8000 }); }
+      el.disabled = false;
+      return;
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   First-person library scene & desk props
+   Desk scene: the desk picture, its live spots and the laptop UI
    ========================================================================== */
 #scene {
   position: fixed; inset: 0;
@@ -9,11 +9,7 @@
 }
 body:not([data-view='desk']) #scene { filter: blur(5px) brightness(0.5) saturate(0.9); transform: scale(1.03); }
 
-.lib-canvas, .dust-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.lib-canvas { transition: filter 0.8s; }
-.dust-canvas { pointer-events: none; z-index: 3; }
-body[data-lamp='off'] .lib-canvas { filter: brightness(0.72) saturate(0.85); }
-body[data-lamp='focus'] .lib-canvas { filter: brightness(0.62) saturate(0.8) blur(0.6px); }
+.dust-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 5; }
 
 /* sunlight streaming through high windows */
 .light-shafts { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; z-index: 1; }
@@ -48,75 +44,12 @@ body[data-lamp='off'] .scene-vignette { background: radial-gradient(120% 95% at 
 }
 .scene-hint.gone { opacity: 0; }
 
-/* ---------- balcony cat ---------- */
-.bg-cat { position: absolute; z-index: 2; cursor: pointer; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6)); }
-.bg-cat svg { width: 100%; height: auto; overflow: visible; display: block; }
-.bgcat-body { animation: breathe 4.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
-.bgcat-tail { animation: tail-swing 5s ease-in-out infinite; transform-box: fill-box; transform-origin: top center; }
-.bgcat-eye { animation: blink 7s infinite; transform-box: fill-box; transform-origin: center; }
-.bg-cat.alert .bgcat-head { animation: head-lift 1.4s var(--ease); transform-box: fill-box; transform-origin: right bottom; }
-@keyframes tail-swing { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(-10deg); } }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
-@keyframes head-lift { 30% { transform: translateY(-4px) rotate(-8deg); } 70% { transform: translateY(-3px) rotate(4deg); } }
-
-/* ---------- desk: painted props from assets/desk/ ---------- */
-.desk { position: absolute; left: 0; right: 0; bottom: 0; height: 40vh; z-index: 4; }
-.desk-surface {
-  position: absolute; left: 0; right: 0; top: -3vh; bottom: 0;
-  background-size: 100% 100%; background-repeat: no-repeat;
-  box-shadow: 0 -10px 24px -8px rgba(40, 18, 6, 0.45);
-  transition: filter 0.8s;
-}
-body[data-lamp='off'] .desk-surface { filter: brightness(0.72) saturate(0.9); }
-body[data-lamp='focus'] .desk-surface { filter: brightness(0.86); }
-.lamp-pool {
-  position: absolute; left: -14vw; top: -10vh; width: 60vw; height: 58vh;
-  background: radial-gradient(closest-side, rgba(255, 228, 160, 0.42), rgba(255, 200, 120, 0.16) 45%, transparent 75%);
-  mix-blend-mode: screen; pointer-events: none;
-  transition: opacity 0.8s, transform 0.8s;
-}
-body[data-lamp='off'] .lamp-pool { opacity: 0; }
-body[data-lamp='focus'] .lamp-pool { transform: scale(1.12); filter: brightness(1.25); }
-
 .prop { position: absolute; transition: transform 0.25s var(--ease), filter 0.3s; filter: drop-shadow(0 8px 6px rgba(60, 28, 10, 0.35)); }
 .prop > img { display: block; width: 100%; height: auto; pointer-events: none; -webkit-user-drag: none; }
 .prop[role='button'] { cursor: pointer; }
 .prop[role='button']:hover { filter: drop-shadow(0 8px 6px rgba(60, 28, 10, 0.35)) brightness(1.06); }
 .clock:hover, .coffee:hover, .desk-cat:hover, .notebook:hover { transform: translateY(-3px); }
 .prop svg { display: block; overflow: visible; }
-
-/* positions (desktop). Bottom % is of the desk height; widths follow the viewport. */
-.lamp        { left: 0.5vw;  bottom: 50%; width: clamp(130px, 13.5vw, 250px); z-index: 4; }
-.book-stack  { left: 13.5vw; bottom: 60%; width: clamp(90px, 9.5vw, 180px);  z-index: 3; }
-.paper.p2    { left: 53vw;   bottom: 58%; width: clamp(90px, 10vw, 190px);   z-index: 3; transform: rotate(5deg); }
-.clock       { left: 38vw;   bottom: 56%; width: clamp(115px, 11vw, 210px);  z-index: 4; }
-.paper.p1    { left: 23vw;   bottom: 30%; width: clamp(110px, 14vw, 260px);  z-index: 4; transform: rotate(-5deg); }
-.laptop      { right: 1.5vw; bottom: 16%; width: clamp(260px, 35vw, 640px);  z-index: 5; font-size: clamp(8px, 0.66vw, 12.5px); }
-.coffee      { left: 57.5vw; bottom: 22%; width: clamp(70px, 8vw, 150px);    z-index: 6; }
-.notebook    { left: 32vw;   bottom: 1%;  width: clamp(190px, 25vw, 470px);  z-index: 6; }
-.pens        { left: 20.5vw; bottom: 3%;  width: clamp(80px, 10vw, 190px);   z-index: 7; transform: rotate(-8deg); }
-.desk-cat    { left: 1.5vw;  bottom: 3%;  width: clamp(140px, 18vw, 340px);  z-index: 8; }
-
-/* lamp: the picture already glows; we dim it when off and brighten it for focus */
-.lamp-img { transition: filter 0.6s; }
-.lamp-glow {
-  position: absolute; left: 0; right: 0; top: 22%; height: 40%;
-  background: radial-gradient(50% 45% at 50% 20%, rgba(255, 240, 190, 0.7), rgba(255, 210, 130, 0.22) 55%, transparent 80%);
-  pointer-events: none; mix-blend-mode: screen; transition: opacity 0.6s, transform 0.6s;
-}
-body[data-lamp='warm'] .lamp-glow { opacity: 0.7; }
-body[data-lamp='focus'] .lamp-glow { opacity: 1; transform: scale(1.25); }
-body[data-lamp='focus'] .lamp-img { filter: brightness(1.08) saturate(1.05); }
-body[data-lamp='off'] .lamp-glow { opacity: 0; }
-body[data-lamp='off'] .lamp-img { filter: brightness(0.62) saturate(0.75); }
-.lamp:hover { transform: translateY(-2px) rotate(-1deg); }
-
-/* papers */
-.paper { cursor: pointer; }
-.paper.flutter { transform-origin: bottom left; animation: flutter 7s ease-in-out infinite; }
-.paper.rustle { animation: rustle 0.6s var(--ease); }
-@keyframes flutter { 0%, 86%, 100% { transform: rotate(5deg); } 90% { transform: rotate(3.6deg) skewX(-1.5deg); } 94% { transform: rotate(5.6deg); } }
-@keyframes rustle { 40% { transform: rotate(-3deg) translateY(-6px); } }
 
 /* clock: the timer is drawn over the blank dial (centre 49.8% / 58.7% of the picture) */
 .clock-face { position: absolute; left: 14.3%; width: 71%; top: 31.8%; aspect-ratio: 1; }
@@ -150,12 +83,6 @@ body[data-lamp='off'] .lamp-img { filter: brightness(0.62) saturate(0.75); }
 .zzz.z2 { left: 36%; top: 0; font-size: clamp(11px, 1vw, 18px); animation-delay: 1.8s; }
 .desk-cat.pet .zzz { animation: none; opacity: 0; }
 @keyframes zzz { 0% { opacity: 0; transform: translate(0, 6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(10px, -16px); } }
-
-/* balcony cat: drawn SVG on the canvas library; an invisible button over the painted cat on the wallpaper */
-body[data-bg='art'] .bg-cat svg { display: none; }
-body[data-bg='art'] .bg-cat { filter: none; border-radius: 50%; }
-.bg-cat.alert { animation: cat-hop 0.6s var(--ease); }
-@keyframes cat-hop { 40% { transform: translateY(-3px); } }
 
 /* laptop UI, placed over the blank screen of the picture (slightly skewed to follow it) */
 .lt-screen { position: absolute; left: 25.8%; width: 69.2%; top: 8.4%; height: 61.5%; }
@@ -223,26 +150,8 @@ body[data-lamp='off'] .lt-ui { filter: brightness(0.92); }
 @keyframes bubble { 0% { opacity: 0; transform: translate(-50%, -80%) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, -110%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -160%); } }
 
 /* ---------- responsive scene ---------- */
-@media (max-width: 900px) {
-  .desk { height: 44vh; }
-  .paper.p2, .book-stack, .pens, .notebook { display: none; }
-  .lamp { width: 22vw; left: 0; bottom: 52%; }
-  .desk-cat { left: 0; bottom: 3%; width: 32vw; }
-  .clock { left: 24vw; bottom: 55%; width: 17vw; }
-  .paper.p1 { left: 26vw; bottom: 18%; width: 22vw; }
-  .coffee { left: 44vw; bottom: 8%; width: 13vw; }
-  .laptop { right: 1vw; bottom: 26%; width: 50vw; font-size: clamp(6.5px, 1.05vw, 10px); }
-  .scene-hint { display: none; }
-}
-@media (max-width: 560px) {
-  .desk { height: 46vh; }
-  .lamp, .paper.p1 { display: none; }
-  .clock { left: 3vw; bottom: 64%; width: 28vw; }
-  .laptop { width: 62vw; bottom: 34%; font-size: 6.5px; }
-  .coffee { left: 70vw; bottom: 6%; width: 20vw; }
-  .desk-cat { width: 50vw; bottom: 2%; left: 4vw; }
-}
-@media (max-height: 560px) and (min-width: 900px) { .desk { height: 46vh; } }
+
+@media (max-width: 900px) { .scene-hint { display: none; } }
 
 /* ==========================================================================
    Custom background image (Settings → Background)
@@ -254,8 +163,6 @@ body[data-lamp='off'] .lt-ui { filter: brightness(0.92); }
   opacity: 0; transition: opacity 0.8s, filter 0.8s;
 }
 body.has-custom-bg .custom-bg { opacity: 1; }
-body.has-custom-bg .lib-canvas { display: none; }
-.bg-cat[hidden] { display: none; }
 body.has-custom-bg .light-shafts { opacity: 0.45; }
 body.has-custom-bg[data-lamp='off'] .custom-bg { filter: brightness(0.72) saturate(0.85); }
 body.has-custom-bg[data-lamp='focus'] .custom-bg { filter: brightness(0.62) saturate(0.8) blur(0.6px); }
@@ -274,7 +181,6 @@ body.has-custom-bg .scene-vignette { background: radial-gradient(130% 100% at 45
    ========================================================================== */
 .stage { position: absolute; z-index: 4; display: none; }
 body[data-bg='scene'] .stage { display: block; }
-body[data-bg='scene'] .desk, body[data-bg='scene'] .lib-canvas { display: none; }
 body[data-bg='scene'] .light-shafts { opacity: 0.3; }
 body[data-bg='scene'] .scene-vignette { background: radial-gradient(130% 100% at 45% 55%, transparent 60%, rgba(60, 30, 10, 0.25) 100%); }
 body[data-bg='scene'][data-lamp='focus'] .scene-vignette { background: radial-gradient(70% 75% at 50% 62%, transparent 40%, rgba(30, 14, 6, 0.45) 100%); }
@@ -301,25 +207,22 @@ body[data-lamp='off'] .stage-glow { opacity: 0; }
 .stage > .prop:hover { transform: none; filter: none; }
 .stage > .prop[role='button']:hover { filter: none; }
 .stage > .lamp, .stage > .notebook, .stage > .coffee { border-radius: 18px; }
-.stage > .lamp > img, .stage > .notebook > img, .stage > .coffee > img, .stage > .clock > img, .stage > .laptop > .lt-img { display: none; }
 
+/* Positions come from js/spots.js (set inline by placeProps in js/scene.js). */
 /* click spots over the painted lamp, notebook and mug */
-.stage > .lamp     { left: 0;     top: 15%;   width: 23.5%; height: 54%; }
-.stage > .notebook { left: 24%;   top: 67.5%; width: 47%;   height: 32%; }
-.stage > .coffee   { left: 83.7%; top: 65.5%; width: 15.5%; height: 24%; }
-.stage > .lamp .lamp-glow { display: none; }
 .stage > .coffee .steam { left: 14%; width: 46%; bottom: 88%; }
 
-/* the timer on the blank clock face (centre 44.41% / 48.99%, face 10.5% of the picture wide) */
-.stage > .clock { left: 39.15%; top: 39.6%; width: 10.5%; aspect-ratio: 1; }
+/* the timer on the blank clock face */
+.stage > .clock { aspect-ratio: 1; }
 .stage > .clock .clock-face { left: 0; top: 0; width: 100%; }
 .stage > .clock:hover .clock-face { filter: drop-shadow(0 0 6px rgba(255, 220, 150, 0.6)); }
 
 /* the laptop view on the painted screen (perspective-warped onto the painted screen's corners) */
 /* box = the screen's bounding box in the picture; js/scene.js warps .lt-screen onto its four corners */
-.stage > .laptop { left: 68.72%; top: 32.45%; width: 25.7%; height: 27.78%; font-size: calc(var(--sw) * 0.0058); }
+.stage > .laptop { z-index: 1; }
 .stage > .laptop .lt-screen { left: 0; top: 0; transform-origin: 0 0; }
 
 /* the cat curls up on the pink plan note */
-.stage > .desk-cat { left: 5.2%; top: 67%; width: 18.5%; z-index: 2; filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)); }
+.stage > .desk-cat { z-index: 2; filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)); }
 .stage > .desk-cat:hover { filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)) brightness(1.04); }
+.lt-dot { display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.4em; border-radius: 50%; background: var(--pill, #c9a25e); vertical-align: 0.05em; }

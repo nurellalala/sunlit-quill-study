@@ -20,8 +20,9 @@ import { isTyping } from './util.js';
 let lastTheme;
 function syncTheme() {
   const t = activeTheme();
-  const key = JSON.stringify(t);
-  if (key !== lastTheme) { lastTheme = key; applyTheme(t); }
+  const strength = getState().settings.themeStrength;
+  const key = JSON.stringify(t) + strength;
+  if (key !== lastTheme) { lastTheme = key; applyTheme(t, strength); }
   ensureTheme();
 }
 syncTheme();

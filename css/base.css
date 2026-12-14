@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Sunlit Quill & Study — design tokens, typography and shared components
+   Nurel’s Nook — design tokens, typography and shared components
    ========================================================================== */
 :root {
   --walnut-950: #140c09;
@@ -37,7 +37,7 @@
   --walnut-700-rgb: 59, 38, 29;
 
   --f-display: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
-  --f-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --f-serif: 'Cormorant Garamond', 'Amiri', Georgia, 'Times New Roman', serif; /* Amiri draws Arabic letters */
   --f-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --r-sm: 8px;

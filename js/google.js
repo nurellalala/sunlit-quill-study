@@ -1,0 +1,204 @@
+// Google Calendar and Google Drive, straight from the browser (no server).
+// Sign-in uses Google Identity Services with your own OAuth Client ID (Settings → Google; see README).
+//   Calendar: your dates are copied to your Google Calendar (and kept up to date when you sync),
+//             and events from your Google Calendar show in the app's calendar.
+//   Drive:    backups go to the app's private folder in your Drive (appDataFolder), so they don't
+//             clutter your files; restore brings the latest one back.
+// The access token lives only in memory and lasts about an hour; Connect again after that.
+import { getState, update } from './store.js';
+import { toast } from './ui.js';
+import { addDays, ymd, parseYmd } from './util.js';
+import { buildBackup, restoreBackup } from './backup.js';
+
+const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata';
+const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const BACKUP_NAME = 'nurels-nook-backup.json';
+
+let token = null; // { value, expires }
+let gisLoading = null;
+
+const cfg = () => getState().settings.google || {};
+export const isConnected = () => !!token && token.expires > Date.now() + 60_000;
+export const clientId = () => (cfg().clientId || '').trim();
+
+function loadGis() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  gisLoading ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = res;
+    s.onerror = () => { gisLoading = null; rej(new Error('Could not load Google sign-in. Check your internet connection.')); };
+    document.head.appendChild(s);
+  });
+  return gisLoading;
+}
+
+/** Ask Google for an access token (shows Google's consent window the first time). */
+export async function connect() {
+  const id = clientId();
+  if (!id) throw new Error('Paste your Google OAuth Client ID first (see the steps under it).');
+  await loadGis();
+  const resp = await new Promise((res, rej) => {
+    const tc = window.google.accounts.oauth2.initTokenClient({
+      client_id: id,
+      scope: SCOPES,
+      callback: (r) => (r.error ? rej(new Error(r.error_description || r.error)) : res(r)),
+      error_callback: (e) => rej(new Error(e.message || e.type || 'Sign-in was closed.')),
+    });
+    tc.requestAccessToken({ prompt: cfg().connectedOnce ? '' : 'consent' });
+  });
+  token = { value: resp.access_token, expires: Date.now() + (resp.expires_in || 3600) * 1000 };
+  update((s) => { s.settings.google = { ...cfg(), connectedOnce: true }; }, { silent: true });
+  return true;
+}
+
+export function disconnect() {
+  if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.value, () => {});
+  token = null;
+  update((s) => { s.settings.google = { ...cfg(), connectedOnce: false }; s.googleEvents = []; });
+}
+
+async function api(url, opts = {}) {
+  if (!isConnected()) await connect();
+  const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token.value}`, ...(opts.headers || {}) } });
+  if (res.status === 401) { token = null; throw new Error('Google sign-in expired. Press Connect again.'); }
+  if (!res.ok) {
+    let msg = `${res.status}`;
+    try { msg = (await res.json()).error?.message || msg; } catch { /* not JSON */ }
+    throw new Error(`Google said: ${msg}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+/* ---------------- Calendar ---------------- */
+
+const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const leadMinutes = (l) => l.v * (l.u === 'd' ? 1440 : l.u === 'h' ? 60 : 1);
+
+function toGoogle(ev) {
+  const body = {
+    summary: ev.title,
+    description: [ev.notes, 'Added from Nurel’s Nook'].filter(Boolean).join('\n\n'),
+    extendedProperties: { private: { nookId: ev.id } },
+    reminders: { useDefault: false, overrides: (ev.leads || []).slice(0, 5).map((l) => ({ method: 'popup', minutes: Math.min(40320, leadMinutes(l)) })) },
+  };
+  if (ev.time) {
+    const start = new Date(`${ev.date}T${ev.time}`);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    body.start = { dateTime: start.toISOString(), timeZone: tz() };
+    body.end = { dateTime: end.toISOString(), timeZone: tz() };
+  } else {
+    body.start = { date: ev.date };
+    body.end = { date: ymd(addDays(parseYmd(ev.date), 1)) };
+  }
+  return body;
+}
+
+/** Copy the app's dates (from 30 days ago on) to Google Calendar; updates ones sent before. */
+async function pushEvents() {
+  const from = ymd(addDays(new Date(), -30));
+  const list = getState().events.filter((e) => e.date >= from);
+  const ids = {};
+  let n = 0;
+  for (const ev of list) {
+    const body = JSON.stringify(toGoogle(ev));
+    const headers = { 'Content-Type': 'application/json' };
+    let out;
+    if (ev.gcalId) {
+      out = await api(`${CAL}/${encodeURIComponent(ev.gcalId)}`, { method: 'PUT', headers, body }).catch(() => null);
+    }
+    if (!out) out = await api(CAL, { method: 'POST', headers, body });
+    ids[ev.id] = out.id;
+    n++;
+  }
+  update((s) => s.events.forEach((e) => { if (ids[e.id]) e.gcalId = ids[e.id]; }), { silent: true });
+  return n;
+}
+
+/** Bring in Google Calendar events from a month ago to four months ahead (shown, not edited). */
+async function pullEvents() {
+  const params = new URLSearchParams({
+    timeMin: addDays(new Date(), -31).toISOString(),
+    timeMax: addDays(new Date(), 122).toISOString(),
+    singleEvents: 'true', orderBy: 'startTime', maxResults: '500',
+  });
+  const data = await api(`${CAL}?${params}`);
+  const events = (data.items || [])
+    .filter((g) => g.status !== 'cancelled' && !g.extendedProperties?.private?.nookId) // skip the app's own dates
+    .map((g) => {
+      const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
+      return {
+        id: g.id, title: g.summary || '(no title)', link: g.htmlLink || '',
+        date: dt ? ymd(dt) : g.start?.date, time: dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : '',
+      };
+    })
+    .filter((g) => g.date);
+  update((s) => { s.googleEvents = events; s.settings.google = { ...cfg(), lastSync: Date.now() }; });
+  return events.length;
+}
+
+export async function syncCalendar() {
+  const sent = await pushEvents();
+  const got = await pullEvents();
+  toast(`Sent ${sent} date${sent === 1 ? '' : 's'} to Google Calendar and brought in ${got} Google event${got === 1 ? '' : 's'}.`, { title: 'Calendar synced', kind: 'success' });
+}
+
+/** Google events on a day (for js/calendar.js). */
+export const googleOn = (date) => (getState().googleEvents || []).filter((g) => g.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+
+/* ---------------- Drive backup ---------------- */
+
+async function findBackup() {
+  const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${BACKUP_NAME}'`, fields: 'files(id,modifiedTime,size)', orderBy: 'modifiedTime desc' });
+  return (await api(`${DRIVE}?${q}`)).files?.[0] || null;
+}
+
+export async function backupToDrive() {
+  const payload = JSON.stringify(await buildBackup());
+  const existing = await findBackup();
+  const meta = existing ? {} : { name: BACKUP_NAME, parents: ['appDataFolder'] };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+  form.append('file', new Blob([payload], { type: 'application/json' }));
+  const url = existing ? `${UPLOAD}/${existing.id}?uploadType=multipart` : `${UPLOAD}?uploadType=multipart`;
+  await api(url, { method: existing ? 'PATCH' : 'POST', body: form });
+  update((s) => { s.settings.google = { ...cfg(), lastBackup: Date.now() }; });
+  toast(`Backed up to your Google Drive (${(payload.length / 1048576).toFixed(1)} MB).`, { title: 'Drive backup', kind: 'success' });
+}
+
+export async function restoreFromDrive() {
+  const f = await findBackup();
+  if (!f) throw new Error('No backup found in your Google Drive yet.');
+  const data = await api(`${DRIVE}/${f.id}?alt=media`);
+  await restoreBackup(data);
+  return f.modifiedTime;
+}
+
+/* ---------------- .ics file (works without Google) ---------------- */
+
+/** All dates as an .ics file, which Google Calendar, Apple Calendar and Outlook can import. */
+export function icsFile() {
+  const esc = (t) => String(t || '').replace(/[\;,]/g, (m) => `\\${m}`).replace(/\n/g, '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nurels Nook//Study desk//EN', 'CALSCALE:GREGORIAN'];
+  for (const ev of getState().events) {
+    const d = ev.date.replace(/-/g, '');
+    lines.push('BEGIN:VEVENT', `UID:${ev.id}@nurels-nook`, `DTSTAMP:${stamp}`, `SUMMARY:${esc(ev.title)}`);
+    if (ev.time) {
+      const t = ev.time.replace(':', '') + '00';
+      const end = new Date(new Date(`${ev.date}T${ev.time}`).getTime() + 3600000);
+      lines.push(`DTSTART:${d}T${t}`, `DTEND:${ymd(end).replace(/-/g, '')}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`);
+    } else {
+      lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${ymd(addDays(parseYmd(ev.date), 1)).replace(/-/g, '')}`);
+    }
+    if (ev.notes) lines.push(`DESCRIPTION:${esc(ev.notes)}`);
+    for (const l of (ev.leads || []).slice(0, 5)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(ev.title)}`, `TRIGGER:-PT${leadMinutes(l)}M`, 'END:VALARM');
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+}
+

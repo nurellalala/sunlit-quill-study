@@ -1,6 +1,9 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
-import { $, esc, fmtNum, fmtBytes, fmtDate } from './util.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile } from './google.js';
+import { currentSpots, ensureSpots } from './spots.js';
+import { openSpotEditor } from './spot-editor.js';
+import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
 import { icon } from './icons.js';
 import { navigate, current, onRoute } from './router.js';
 import * as timer from './timer.js';
@@ -23,9 +26,9 @@ const NAV = [
 
 export function initHud(host) {
   host.innerHTML = `
-    <div class="brand" title="Sunlit Quill & Study">
+    <div class="brand" title="Nurel’s Nook — study desk & book studio">
       <span class="brand-mark">${icon('quill')}</span>
-      <span class="brand-name">Sunlit Quill <em>&amp;</em> Study</span>
+      <span class="brand-text"><span class="brand-name">Nurel’s <em>Nook</em></span><span class="brand-sub">study desk &amp; book studio</span></span>
     </div>
     <nav class="nav" aria-label="Sections">
       ${NAV.map(([v, label, ic]) => `<button class="nav-btn" data-nav="${v}">${icon(ic)}<span>${label}</span></button>`).join('')}
@@ -258,22 +261,23 @@ async function openSettings() {
       </section>
       <section class="set-sec">
         <h3>Background</h3>
-        <p class="muted small"><em>Study desk</em> is the painted desk scene (the default). <em>Painted library</em> and <em>Drawn library</em> put separate desk items in front of a library. <em>My picture</em> uses your upload, with the desk items in front (landscape 16:9 works best; the desk covers the bottom ~40%).</p>
+        <p class="muted small">Use the painted <em>Study desk</em> or upload your own desk picture. Any picture with an <strong>empty clock face</strong>, an <strong>empty laptop screen</strong> and a <strong>lamp</strong> works: they are found automatically, the timer goes on the clock and your writing goes on the screen. Landscape (16:9) works best.</p>
         <div class="bg-row">
           <div class="bg-preview"></div>
           <div class="bg-actions">
             <div class="seg" role="group" aria-label="Background picture">
               <button data-s="bgMode" data-v="scene">Study desk</button>
-              <button data-s="bgMode" data-v="art">Painted library</button>
-              <button data-s="bgMode" data-v="drawn">Drawn library</button>
               <button data-s="bgMode" data-v="custom">My picture</button>
             </div>
-            <div class="row gap">
+            <div class="row gap wrap">
               <label class="btn btn-primary btn-sm">${icon('image')} Upload image<input type="file" accept="image/*" data-s="bg" hidden></label>
+              <button class="btn btn-sm" data-s="spots">${icon('edit')} Adjust spots</button>
               <button class="btn btn-sm btn-ghost" data-s="bgRemove">Remove my picture</button>
             </div>
+            <p class="small spot-status" aria-live="polite"></p>
             <label class="switch"><input type="checkbox" data-s="autoTheme" ${s.settings.autoTheme ? 'checked' : ''}><span></span> Match app colours to the picture</label>
-            <div class="swatches" title="Current theme colours"></div>
+            <div class="seg sm" role="group" aria-label="Colour strength">${[['soft', 'Soft'], ['rich', 'Rich'], ['vivid', 'Vivid']].map(([k, l]) => `<button data-s="strength" data-v="${k}" class="${(s.settings.themeStrength || 'rich') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+            <div class="swatches" title="Theme colours, then the colours found in your picture"></div>
             <label class="field inline"><span>Show</span><select class="input sm" data-s="bgPos">${[['top', 'Top of image'], ['center', 'Middle'], ['bottom', 'Bottom of image']].map(([k, l]) => `<option value="${k}" ${(s.settings.bgPos || 'center') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           </div>
         </div>
@@ -293,6 +297,23 @@ async function openSettings() {
           <button class="btn btn-ghost" data-s="persist">Keep storage persistent</button>
         </div>
       </section>
+      <section class="set-sec google-sec">
+        <h3>Google Calendar &amp; Drive</h3>
+        <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in your Google Drive.</p>
+        <label class="field"><span>Your Google OAuth Client ID</span><input class="input sm" data-s="gClient" value="${esc(s.settings.google?.clientId || '')}" placeholder="1234…apps.googleusercontent.com" spellcheck="false"></label>
+        <div class="row gap wrap g-actions"></div>
+        <p class="small g-status" aria-live="polite"></p>
+        <details class="small muted"><summary>How to get a Client ID (5 minutes, free)</summary>
+          <ol class="g-steps">
+            <li>Open <strong>console.cloud.google.com</strong> and create a project (any name).</li>
+            <li>In <em>APIs &amp; Services → Library</em>, enable <strong>Google Calendar API</strong> and <strong>Google Drive API</strong>.</li>
+            <li>In <em>OAuth consent screen</em>, choose <em>External</em>, fill in the app name, and add your own Gmail as a <em>test user</em>.</li>
+            <li>In <em>Credentials → Create credentials → OAuth client ID</em>, pick <em>Web application</em> and add this page’s address under <em>Authorized JavaScript origins</em>: <code>${esc(location.origin)}</code></li>
+            <li>Copy the Client ID into the box above, then press <em>Connect</em>.</li>
+          </ol></details>
+        <div class="row gap"><button class="btn btn-sm btn-ghost" data-s="ics">${icon('calendar')} Download dates as .ics</button></div>
+        <p class="muted small">No Google set-up? The .ics file imports into Google Calendar, Apple Calendar or Outlook.</p>
+      </section>
       <section class="set-sec">
         <h3>Keyboard</h3>
         <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–5</kbd> sections · <kbd>Esc</kbd> back to desk</p>
@@ -308,16 +329,52 @@ async function openSettings() {
         const src = bgSource(st);
         root.querySelectorAll('[data-s="bgMode"]').forEach((b) => {
           b.classList.toggle('on', b.dataset.v === src);
-          if (b.dataset.v === 'custom') b.disabled = !st.customBg;
         });
         root.querySelector('[data-s="bgRemove"]').hidden = !st.customBg;
-        root.querySelector('.swatches').innerHTML = swatches(activeTheme(st));
+        const sp = currentSpots(st);
+        const f = st.customBg && sp?.found;
+        root.querySelector('.spot-status').innerHTML = !st.customBg ? '' : !sp ? 'Looking for the clock, screen and lamp…'
+          : `Found: ${['clock', 'screen', 'lamp'].map((k) => `<span class="spot-chip ${f?.[k] ? 'ok' : 'miss'}">${f?.[k] ? '✓' : '?'} ${k === 'screen' ? 'laptop screen' : k}</span>`).join(' ')}${f && !(f.clock && f.screen && f.lamp) ? ' · use <em>Adjust spots</em> to place the rest.' : ''}`;
+        root.querySelector('.swatches').innerHTML = swatches(activeTheme(st), st.themeStrength);
+        root.querySelectorAll('[data-s="strength"]').forEach((b) => { b.classList.toggle('on', b.dataset.v === (st.themeStrength || 'rich')); b.disabled = !st.autoTheme; });
         const prev = root.querySelector('.bg-preview');
         const url = await bgURL(st);
         prev.classList.toggle('empty', !url);
-        prev.innerHTML = url ? `<img alt="Current background" src="${url}">` : 'Drawn library';
+        prev.innerHTML = url ? `<img alt="Current background" src="${url}">` : '';
       };
       paintBg();
+      const paintGoogle = () => {
+        const g = getState().settings.google || {};
+        const on = gIsConnected();
+        root.querySelector('.g-actions').innerHTML = on
+          ? `<button class="btn btn-sm btn-primary" data-s="gSync">${icon('calendar')} Sync calendar</button>
+             <button class="btn btn-sm" data-s="gBackup">${icon('upload')} Back up to Drive</button>
+             <button class="btn btn-sm" data-s="gRestore">${icon('download')} Restore from Drive</button>
+             <button class="btn btn-sm btn-ghost" data-s="gOff">Disconnect</button>`
+          : `<button class="btn btn-sm btn-primary" data-s="gOn">Connect Google</button>`;
+        const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
+        root.querySelector('.g-status').innerHTML = on ? `Connected. Calendar synced: ${when(g.lastSync)} · Drive backup: ${when(g.lastBackup)}` : g.clientId ? 'Not connected in this tab.' : '';
+      };
+      paintGoogle();
+      const gRun = async (btn, fn) => {
+        btn.disabled = true;
+        try { await fn(); } catch (err) { toast(err.message, { title: 'Google', kind: 'error', timeout: 8000 }); }
+        finally { btn.disabled = false; paintGoogle(); }
+      };
+      root.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-s]');
+        const k = btn?.dataset.s;
+        if (k === 'gOn') gRun(btn, async () => { await gConnect(); toast('Google is connected.', { kind: 'success' }); await gSync(); });
+        if (k === 'gOff') { gDisconnect(); paintGoogle(); }
+        if (k === 'gSync') gRun(btn, gSync);
+        if (k === 'gBackup') gRun(btn, gBackup);
+        if (k === 'gRestore') gRun(btn, async () => {
+          if (!(await confirmBox('Restoring replaces everything in this browser with your Drive backup.', { okLabel: 'Restore', title: 'Restore from Drive?' }))) return;
+          const t = await gRestore();
+          toast(`Restored the backup from ${new Date(t).toLocaleString()}.`, { kind: 'success' });
+        });
+        if (k === 'ics') download(`nurels-nook-dates-${todayStr()}.ics`, icsFile());
+      });
       const unsub = subscribe(() => root.isConnected ? paintBg() : unsub?.());
       root.addEventListener('change', async (e) => {
         const k = e.target.dataset.s;
@@ -325,6 +382,7 @@ async function openSettings() {
         if (k === 'amb') { update((st) => (st.settings.ambience = e.target.checked)); audio.setAmbience(e.target.checked); }
         if (k === 'chime') update((st) => (st.settings.chime = e.target.checked));
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
+        if (k === 'gClient') update((st) => { st.settings.google = { ...(st.settings.google || {}), clientId: e.target.value.trim() }; });
         if (k === 'autoTheme') {
           update((st) => (st.settings.autoTheme = e.target.checked));
           await ensureTheme();
@@ -334,8 +392,9 @@ async function openSettings() {
           if (!file.type.startsWith('image/')) return toast('Please choose an image file.', { kind: 'error' });
           await putBlob('bg:custom', file);
           update((st) => (st.settings.customBg = Date.now()));
-          await ensureTheme();
-          toast(activeTheme() ? 'The app colours now match your picture. Close settings to see it.' : 'Your background is up. Close settings to see it.', { title: 'Background changed', kind: 'success' });
+          const [found] = await Promise.all([ensureSpots(), ensureTheme()]);
+          const missed = found ? ['clock', 'screen', 'lamp'].filter((k) => !found[k]).map((k) => (k === 'screen' ? 'laptop screen' : k)) : [];
+          toast(missed.length ? `I couldn’t find the ${missed.join(' and ')}. Use Adjust spots to show me where.` : 'The clock, laptop screen and lamp are live. Close settings to see it.', { title: 'Background changed', kind: missed.length ? 'info' : 'success' });
         }
         if (k === 'import' && e.target.files[0]) {
           if (!(await confirmBox('Importing replaces everything currently stored in this browser.', { okLabel: 'Replace', title: 'Import backup?' }))) return;
@@ -347,11 +406,14 @@ async function openSettings() {
         if (k === 'test') testReminder();
         if (k === 'bgMode') {
           const v = e.target.closest('[data-s]').dataset.v;
-          if (v === 'custom') return; // "My picture" is on whenever one is uploaded
+          if (v === 'custom') return root.querySelector('[data-s="bg"]').click(); // "My picture" is on whenever one is uploaded
+          if (!getState().settings.customBg) return;
           if (getState().settings.customBg && !(await confirmBox('This removes your uploaded picture. Upload it again any time.', { okLabel: 'Remove picture', title: 'Switch background?' }))) return;
           if (getState().settings.customBg) await delBlob('bg:custom');
-          update((st) => { st.settings.customBg = false; st.settings.bgMode = v; });
+          update((st) => { st.settings.customBg = false; });
         }
+        if (k === 'spots') return openSpotEditor();
+        if (k === 'strength') update((st) => (st.settings.themeStrength = e.target.closest('[data-s]').dataset.v));
         if (k === 'bgRemove') {
           await delBlob('bg:custom');
           update((st) => (st.settings.customBg = false));
