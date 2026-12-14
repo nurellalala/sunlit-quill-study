@@ -315,9 +315,10 @@ body[data-lamp='off'] .stage-glow { opacity: 0; }
 .stage > .clock .clock-face { left: 0; top: 0; width: 100%; }
 .stage > .clock:hover .clock-face { filter: drop-shadow(0 0 6px rgba(255, 220, 150, 0.6)); }
 
-/* the laptop view on the painted screen (the UI has no background, so the painted screen shows through) */
-.stage > .laptop { left: 70.7%; top: 34.1%; width: 22%; height: 24.2%; font-size: calc(var(--sw) * 0.0058); }
-.stage > .laptop .lt-screen { left: 0; top: 0; width: 100%; height: 100%; }
+/* the laptop view on the painted screen (perspective-warped onto the painted screen's corners) */
+/* box = the screen's bounding box in the picture; js/scene.js warps .lt-screen onto its four corners */
+.stage > .laptop { left: 68.72%; top: 32.45%; width: 25.7%; height: 27.78%; font-size: calc(var(--sw) * 0.0058); }
+.stage > .laptop .lt-screen { left: 0; top: 0; transform-origin: 0 0; }
 
 /* the cat curls up on the pink plan note */
 .stage > .desk-cat { left: 5.2%; top: 67%; width: 18.5%; z-index: 2; filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)); }

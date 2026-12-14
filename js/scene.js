@@ -80,6 +80,30 @@ const ART_CAT = { x: 0.752, y: 0.215, w: 0.085, iw: 1672, ih: 941 };
 /* ------------------------------------------------------------------ */
 const SCENE = { iw: 1672, ih: 941 };
 const STAGE_PROPS = ['lamp', 'deskClock', 'laptop', 'coffee', 'notebook', 'deskCat'];
+// Corners of the painted laptop screen as fractions of the #laptop box (set in css/scene.css):
+// top-left, top-right, bottom-right, bottom-left. The screen leans back, so the view is warped to fit.
+const SCREEN_QUAD = [[0.0725, 0], [1, 0.0109], [0.9351, 1], [0, 0.884]];
+
+/** CSS matrix3d that maps a w×h box onto the quad pts (px, clockwise from top-left). */
+function quadMatrix(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  const g = (dx3 * dy2 - dx2 * dy3) / den, k = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+  return `matrix3d(${[a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1].join(',')})`;
+}
+
+function fitLaptopScreen() {
+  const box = document.querySelector('#stage > #laptop');
+  const scr = box?.querySelector('.lt-screen');
+  if (!scr) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  // lay the UI out at roughly the screen's real size, then warp it onto the corners
+  const w = W * 0.95, h = H * 0.93;
+  Object.assign(scr.style, { width: `${w}px`, height: `${h}px`, transform: quadMatrix(w, h, SCREEN_QUAD.map(([x, y]) => [x * W, y * H])) });
+}
 
 function arrangeProps(src) {
   const stage = document.getElementById('stage');
@@ -90,6 +114,9 @@ function arrangeProps(src) {
     const el = document.getElementById(id);
     if (el && el.parentElement !== target) target.appendChild(el);
   }
+  const scr = document.querySelector('#laptop .lt-screen');
+  if (scr && target === desk) Object.assign(scr.style, { width: '', height: '', transform: '' });
+  else fitLaptopScreen();
 }
 
 function layoutStage() {
@@ -105,6 +132,7 @@ function layoutStage() {
   const oy = portrait ? H - sh : (H - sh) * (BG_Y[getState().settings.bgPos] ?? 0.35);
   Object.assign(stage.style, { width: `${sw}px`, height: `${sh}px`, left: `${ox}px`, top: `${oy}px` });
   stage.style.setProperty('--sw', `${sw}px`);
+  fitLaptopScreen();
   document.body.classList.toggle('stage-portrait', portrait);
 }
 
