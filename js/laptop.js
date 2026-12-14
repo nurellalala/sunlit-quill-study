@@ -1,6 +1,6 @@
 // The open laptop on the desk: a quick-view portal into the manuscript, a course folder, or the calendar.
 import { getState, update, subscribe, activeBook, bookWords, byId, folderFor } from './store.js';
-import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime } from './util.js';
+import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime, wordCount } from './util.js';
 import { navigate } from './router.js';
 import * as timer from './timer.js';
 
@@ -13,6 +13,7 @@ export function mountLaptop(host) {
     <div class="lt-screen">
         <div class="lt-ui">
           <div class="lt-tabs" role="tablist">
+            <i class="lt-dots" aria-hidden="true"><b></b><b></b><b></b></i>
             <button data-tab="manuscript">Manuscript</button>
             <button data-tab="course">Course</button>
             <button data-tab="calendar">Calendar</button>
@@ -52,22 +53,33 @@ function render() {
   body.innerHTML = tab === 'course' ? courseView(s) : tab === 'calendar' ? calendarView(s) : manuscriptView();
 }
 
+/** The last few sentences of the chapter, starting at a sentence so it reads cleanly. */
+function chapterTail(text, max = 300) {
+  const t = (text || '').trim();
+  if (t.length <= max) return { lead: false, text: t };
+  const cut = t.slice(-max);
+  const m = cut.search(/[.!?…]["”’]?\s+\S/);
+  return { lead: true, text: m >= 0 && m < max * 0.6 ? cut.slice(cut.slice(m).search(/\s\S/) + m + 1) : cut.replace(/^\S*\s/, '') };
+}
+
 function manuscriptView() {
   const b = activeBook();
-  if (!b) return `<p class="lt-empty">No book yet.</p><button class="lt-btn" data-go="studio">Start a book →</button>`;
+  if (!b) return `<div class="lt-doc lt-blank"><p class="lt-title">A blank page ✿</p><p class="lt-empty">Start a book in the Book Studio.</p></div>
+    <div class="lt-foot"><span></span><button class="lt-btn" data-go="studio">Start a book →</button></div>`;
   const ch = b.chapters[b.chapters.length - 1];
   const words = bookWords(b);
   const pct = Math.min(100, (words / (b.goal || 1)) * 100);
-  const tail = ch ? ch.text.slice(-340) : '';
+  const tail = chapterTail(ch?.text);
   return `
     <div class="lt-doc">
-      <div class="lt-doc-head"><strong>${esc(b.title)}</strong><span>${esc(ch?.title || 'No chapters')}</span></div>
-      <p class="lt-text">${tail.length === ch?.text.length ? '' : '…'}${esc(tail)}<span class="caret"></span></p>
+      <div class="lt-meta"><span class="lt-pill">${esc(ch?.title || 'No chapters yet')}</span><span class="lt-wc">${fmtNum(wordCount(ch?.text || ''))} words</span></div>
+      <p class="lt-title">${esc(b.title)}</p>
+      <p class="lt-text">${tail.lead ? '<span class="lt-fade">…</span>' : ''}${esc(tail.text)}<span class="caret"></span></p>
     </div>
     <div class="lt-foot">
-      <div class="lt-bar"><i style="width:${pct}%"></i></div>
-      <span>${fmtNum(words)} / ${fmtNum(b.goal)} words</span>
-      <button class="lt-btn" data-go="studio/manuscript">Write →</button>
+      <div class="lt-bar"><i style="width:${Math.max(pct, 1.5)}%"></i></div>
+      <span class="lt-count">${fmtNum(words)} <small>/ ${fmtNum(b.goal)}</small></span>
+      <button class="lt-btn" data-go="studio/manuscript">Write ✎</button>
     </div>`;
 }
 
@@ -79,15 +91,16 @@ function courseView(s) {
   const tasks = s.tasks.filter((t) => t.courseId === c.id && !t.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).slice(0, 3);
   return `
     <div class="lt-course">
-      <div class="lt-doc-head"><strong style="color:${esc(c.color)}">${esc(c.code || '')} ${esc(c.name)}</strong>
+      <div class="lt-meta"><span class="lt-pill" style="--pill:${esc(c.color)}">${esc(c.code || 'Course')}</span>
         <button class="lt-mini" data-cycle-course="1" title="Next course">⟳</button></div>
+      <p class="lt-title">${esc(c.name)}</p>
       <ul class="lt-list">${tasks.map((t) => {
         const cd = countdown(t.due || todayStr());
-        return `<li><span>☐ ${esc(t.title)}</span><em class="cd-${cd.cls}">${t.due ? cd.text : ''}</em></li>`;
-      }).join('') || '<li class="lt-empty">No open tasks 🎉</li>'}</ul>
+        return `<li><span><i class="lt-check"></i>${esc(t.title)}</span><em class="cd-${cd.cls}">${t.due ? cd.text : ''}</em></li>`;
+      }).join('') || '<li class="lt-empty">No open tasks ✿</li>'}</ul>
       <div class="lt-files">${files.slice(0, 4).map((f) => `<span class="lt-file">${f.kind === 'link' ? '🔗' : f.type?.includes('pdf') ? '📕' : f.type?.startsWith('image') ? '🖼' : '📄'} ${esc(f.name)}</span>`).join('') || '<span class="lt-empty">Folder is empty</span>'}</div>
     </div>
-    <div class="lt-foot"><span>${files.length} file${files.length === 1 ? '' : 's'}</span>
+    <div class="lt-foot"><span class="lt-count">${files.length} <small>file${files.length === 1 ? '' : 's'}</small></span>
       <button class="lt-btn" data-go="vault/${folder?.id || ''}">Open folder →</button></div>`;
 }
 
@@ -97,7 +110,8 @@ function calendarView(s) {
   const upcoming = s.events.filter((e) => e.important && !e.done && e.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
   return `
     <div class="lt-cal">
-      <div class="lt-doc-head"><strong>${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</strong></div>
+      <div class="lt-meta"><span class="lt-pill">Today</span></div>
+      <p class="lt-title">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
       <ul class="lt-list">${todays.map((e) => `<li><span>${e.time ? fmtTime(e.time) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || '<li class="lt-empty">Nothing scheduled today</li>'}</ul>
       <div class="lt-sub">Important dates</div>
       <ul class="lt-list">${upcoming.map((e) => {
