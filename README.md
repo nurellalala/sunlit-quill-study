@@ -27,6 +27,7 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 - **Courses** (its own tab). Pick a course from the pills at the top to see one page with everything for it: tasks done and the next deadline, a task list with due dates, **Exams & deadlines** (they appear on the calendar and get reminders), and the course's **Files**. Click any file to open it: PDFs, images, text, audio and video preview right there, and everything has a Download button. Upload with the button or by dropping files on the Files card, or add a link.
 - **Course & Book Folders.** Every course and every book gets its own folder automatically, and you can add custom folders. You can upload any file (stored in **IndexedDB**), add links and write notes. You can preview images, PDFs, text, audio and video, search, filter by type, move and rename. Drag and drop is supported.
 - **Background.** The default is the painted **Study desk** (`assets/bg/study-desk.webp`). In *Settings → Background* you can **upload your own desk picture**. It is used exactly like the study desk (no extra desk items are drawn on top), as long as it has an **empty clock face**, an **empty laptop screen** and a **lamp**: the app finds them by itself (`js/detect.js`) and puts the timer on the clock, the laptop view on the screen and the light switch on the lamp. If something is missed or a little off, **Adjust spots** lets you drag the clock, the screen's four corners, the lamp, the cat, and optionally a notebook and a mug onto the picture. Uploads are stored in IndexedDB and included in backups. *Show* picks which part of the image stays visible.
+- **Glass look.** Every panel and card is frosted glass over your desk picture, in light and dark mode (`css/glass.css`).
 - **Light and dark.** *Settings → Appearance* has **Light**, **Dark** and **Match my device**, and the sun/moon button in the top bar switches instantly. Both follow the colours of your picture.
 - **Colours from your picture.** With **Match app colours to the picture** on (the default), the app picks up to five colours from the picture and recolours the menus, panels, cards, text and buttons to match, so a green picture gives a green theme (`js/theme.js`). **Soft / Rich / Vivid** sets how strongly. The swatches show the app colours and the colours found in the picture.
 - **Backups.** *Settings → Export backup* saves everything, including uploaded files, to a single JSON file. *Import* restores it.
@@ -35,6 +36,16 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 All data stays in your browser (`localStorage` for data, `IndexedDB` for files). There is no server and no account. Google is only contacted if you connect it.
 
 ---
+
+## Save it to your desktop
+
+**`desktop/nurels-nook.html`** is the whole app in one file (scripts, styles and pictures inside). Download it, put it on your Desktop (or anywhere), and double-click to open it in Chrome, Edge or Firefox. Nothing to install.
+
+- Your books, dates and files are saved in that browser, for that file. Keep the file in the same place and open it with the same browser so it finds your data again.
+- It is a separate copy from the one at `http://localhost:5173`: move your data across with *Settings → Export backup* there and *Import backup* in the desktop file.
+- Fonts load from the internet; offline it uses similar built-in fonts.
+- Google Calendar and Drive sign-in only work from a web address (Google doesn't allow it from a file). On the desktop file, use *Download dates as .ics* and *Export backup* instead.
+- To rebuild it after changing the code: `npm install` then `npm run build:desktop` (writes `dist-desktop/nurels-nook.html`).
 
 ## Run it locally
 
@@ -93,14 +104,14 @@ The app asks for two permissions: *see and edit events on your calendars* (to ad
 ```
 sunlit-quill-study/
 ├── index.html          # shell: scene, HUD, view containers, toasts, modals
-├── favicon.svg
 ├── assets/
 │   ├── bg/study-desk.webp # the default painted desk picture
 │   └── desk/           # the cat (sleeping + awake, transparent WebP)
 ├── css/
 │   ├── base.css        # design tokens, typography, buttons, forms, cards, modal, toast
 │   ├── scene.css       # desk stage, clock face, cat, steam, laptop UI
-│   └── panels.css      # HUD, drawer, scratchpad, Studio, editor, Courses, schedule, Calendar, Folders
+│   ├── panels.css      # HUD, drawer, scratchpad, Studio, editor, Courses, schedule, Calendar, Folders
+│   └── glass.css       # glassmorphism: frosted panels and cards in light and dark mode
 └── js/
     ├── main.js         # entry: mounts everything, routing, keyboard shortcuts
     ├── store.js        # app state (localStorage), seed data, domain helpers, constants
