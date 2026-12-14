@@ -1,0 +1,75 @@
+// App entry: mounts the scene, HUD, views, timer and reminders; handles routing & shortcuts.
+import { $ } from './util.js';
+import { getState, update, subscribe } from './store.js';
+import { applyTheme } from './theme.js';
+import { activeTheme, ensureTheme } from './background.js';
+import { initScene } from './scene.js';
+import { initHud, actions, setPov, drawerOpen, closeDrawer } from './hud.js';
+import { initScratchpad, toggleScratchpad } from './scratchpad.js';
+import { initTimer, toggle as toggleTimer } from './timer.js';
+import { initReminders } from './reminders.js';
+import { mountStudio, render as renderStudio } from './studio.js';
+import { mountCalendar, render as renderCalendar } from './calendar.js';
+import { mountVault, render as renderVault } from './vault.js';
+import { current, onRoute, navigate, VIEWS } from './router.js';
+import { hasOpenModal, closeTopModal } from './ui.js';
+import { isTyping } from './util.js';
+
+// Automatic theme from the background picture (applied first to avoid a colour flash).
+let lastTheme;
+function syncTheme() {
+  const t = activeTheme();
+  const key = JSON.stringify(t);
+  if (key !== lastTheme) { lastTheme = key; applyTheme(t); }
+  ensureTheme();
+}
+syncTheme();
+subscribe(syncTheme);
+
+initScratchpad($('#scratchpad'));
+initScene($('#scene'));
+initHud($('#hud'));
+mountStudio($('#view-studio'));
+mountCalendar($('#view-calendar'));
+mountVault($('#view-vault'));
+initTimer();
+initReminders();
+
+const renderers = { studio: renderStudio, calendar: renderCalendar, vault: renderVault };
+
+function show({ view }) {
+  document.body.dataset.view = view;
+  document.querySelectorAll('.view').forEach((v) => {
+    const on = v.dataset.view === view;
+    v.classList.toggle('active', on);
+    v.setAttribute('aria-hidden', String(!on));
+    v.inert = !on;
+  });
+  renderers[view]?.();
+  if (view !== 'desk') $(`#view-${view}`).scrollTop = 0;
+}
+onRoute(show);
+show(current());
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (hasOpenModal()) return closeTopModal();
+    if (drawerOpen()) return closeDrawer();
+    if (current().view !== 'desk') return navigate('desk');
+    return;
+  }
+  if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || hasOpenModal()) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ' && current().view === 'desk') { e.preventDefault(); toggleTimer(); }
+  else if (k === 'n') { e.preventDefault(); toggleScratchpad(); }
+  else if (k === 'p') setPov(!getState().settings.cleanDesk);
+  else if (k === 'l') actions.lamp();
+  else if (k === 't') actions.timer();
+  else if (/^[1-4]$/.test(k)) navigate(VIEWS[+k - 1]);
+});
+
+// Clicking the dimmed scene behind an open view returns to the desk.
+$('#views').addEventListener('click', (e) => { if (e.target.id === 'views') navigate('desk'); });
+
+// Ask the browser to keep IndexedDB files (best-effort, silent).
+navigator.storage?.persisted?.().then((p) => { if (!p) navigator.storage.persist?.(); });

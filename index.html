@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#231712" />
+  <meta name="description" content="A first-person library study desk with a Pomodoro clock, book studio, calendar reminders and course/book folders." />
+  <title>Sunlit Quill &amp; Study</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/scene.css" />
+  <link rel="stylesheet" href="css/panels.css" />
+</head>
+<body data-view="desk" data-lamp="warm">
+  <!-- The first-person library scene is always behind everything -->
+  <div id="scene" aria-label="Your desk in the grand reading room"></div>
+
+  <header id="hud" class="hud glass"></header>
+
+  <main id="views">
+    <section class="view" id="view-studio" data-view="studio" aria-label="Book Studio"></section>
+    <section class="view" id="view-calendar" data-view="calendar" aria-label="Calendar and important dates"></section>
+    <section class="view" id="view-vault" data-view="vault" aria-label="Course and book folders"></section>
+  </main>
+
+  <div id="scratchpad"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <noscript><p style="color:#f6f0e4;padding:2rem">Sunlit Quill &amp; Study needs JavaScript enabled.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "sunlit-quill-study",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A first-person library study desk: Pomodoro clock, book studio, calendar reminders and course/book folders.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview",
+    "serve": "python3 -m http.server 5173"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

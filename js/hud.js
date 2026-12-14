@@ -1,0 +1,370 @@
+// Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
+import { getState, update, subscribe, activeBook, byId } from './store.js';
+import { $, esc, fmtNum, fmtBytes, fmtDate } from './util.js';
+import { icon } from './icons.js';
+import { navigate, current, onRoute } from './router.js';
+import * as timer from './timer.js';
+import * as audio from './audio.js';
+import { modal, toast, confirmBox } from './ui.js';
+import { toggleScratchpad } from './scratchpad.js';
+import { enableNotifications, disableNotifications, notifPermission, testReminder } from './reminders.js';
+import { putBlob, delBlob } from './db.js';
+import { swatches } from './theme.js';
+import { bgSource, bgURL, activeTheme, ensureTheme } from './background.js';
+import { exportBackup, importBackup, wipeEverything, storageEstimate } from './backup.js';
+
+const NAV = [
+  ['desk', 'Desk', 'desk'],
+  ['studio', 'Book Studio', 'book'],
+  ['calendar', 'Calendar', 'calendar'],
+  ['vault', 'Folders', 'folder'],
+];
+
+export function initHud(host) {
+  host.innerHTML = `
+    <div class="brand" title="Sunlit Quill & Study">
+      <span class="brand-mark">${icon('quill')}</span>
+      <span class="brand-name">Sunlit Quill <em>&amp;</em> Study</span>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      ${NAV.map(([v, label, ic]) => `<button class="nav-btn" data-nav="${v}">${icon(ic)}<span>${label}</span></button>`).join('')}
+    </nav>
+    <div class="hud-tools">
+      <button class="mini-timer" data-act="timer" title="Timer settings">
+        <span class="mt-dot"></span><span class="mt-mode">Focus</span><span class="mt-time">25:00</span>
+      </button>
+      <button class="icon-btn" data-act="toggle" title="Start / pause (Space)" aria-label="Start or pause timer">${icon('play')}</button>
+      <button class="icon-btn" data-act="scratch" title="Quick note (N)" aria-label="Quick note">${icon('note')}</button>
+      <button class="icon-btn" data-act="ambience" title="Library ambience" aria-label="Toggle library ambience">${icon('mute')}</button>
+      <button class="icon-btn" data-act="lamp" title="Lamp: warm / focus / off (L)" aria-label="Cycle lamp">${icon('lamp')}</button>
+      <button class="icon-btn" data-act="pov" title="Clean desk: hide the menus on the desk (P)" aria-label="Clean desk">${icon('eye')}</button>
+      <button class="icon-btn" data-act="settings" title="Settings & backup" aria-label="Settings and backup">${icon('gear')}</button>
+    </div>`;
+
+  host.addEventListener('click', (e) => {
+    const nav = e.target.closest('[data-nav]')?.dataset.nav;
+    if (nav) return navigate(nav);
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act) actions[act]?.();
+  });
+
+  const paintNav = ({ view }) => host.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === view));
+  onRoute(paintNav);
+  paintNav(current());
+
+  timer.onTick((st) => {
+    $('.mt-time', host).textContent = st.text;
+    $('.mt-mode', host).textContent = st.label;
+    host.querySelector('.mini-timer').dataset.mode = st.mode;
+    host.querySelector('.mini-timer').classList.toggle('running', st.running);
+    const tg = host.querySelector('[data-act=toggle]');
+    const want = st.running ? 'pause' : 'play';
+    if (tg.dataset.ic !== want) { tg.dataset.ic = want; tg.innerHTML = icon(want); }
+    if (drawer?.isConnected) paintDrawer(st);
+  });
+
+  const paintToggles = () => {
+    const s = getState().settings;
+    host.querySelector('[data-act=ambience]').innerHTML = icon(s.ambience ? 'sound' : 'mute');
+    host.querySelector('[data-act=ambience]').classList.toggle('on', s.ambience);
+    host.querySelector('[data-act=lamp]').classList.toggle('on', s.lamp !== 'off');
+    document.body.classList.toggle('clean', s.cleanDesk);
+  };
+  subscribe(paintToggles);
+  paintToggles();
+  initPeek(host);
+
+  // Audio must start from a user gesture; resume ambience on first interaction if it was on.
+  if (getState().settings.ambience) {
+    const resume = () => { audio.setAmbience(true); removeEventListener('pointerdown', resume); };
+    addEventListener('pointerdown', resume);
+  }
+}
+
+export const actions = {
+  timer: () => openTimerDrawer(),
+  toggle: () => timer.toggle(),
+  scratch: () => toggleScratchpad(),
+  ambience: () => {
+    const on = !getState().settings.ambience;
+    update((s) => (s.settings.ambience = on));
+    audio.setAmbience(on);
+    toast(on ? 'Soft rain on tall windows, the hush of the reading room, a page turning now and then.' : 'Ambience off.', { title: on ? 'Library ambience' : '', timeout: 3500 });
+  },
+  lamp: () => document.getElementById('lamp')?.click(),
+  pov: () => setPov(!getState().settings.cleanDesk),
+  settings: () => openSettings(),
+};
+
+/** Clean desk: no buttons on the desk; the top bar appears when you reach the top edge. */
+export function setPov(on) {
+  update((s) => (s.settings.cleanDesk = on));
+  if (on) navigate('desk');
+  toast(on ? 'The menus hide on the desk. Move to the top edge (or tap it) to bring them back.' : 'The top bar stays visible on the desk.', { title: on ? 'Clean desk on' : 'Clean desk off', timeout: 3500 });
+}
+
+// Show the hidden top bar while the pointer is near the top edge (or for a few seconds after a tap there).
+function initPeek(hud) {
+  let t;
+  const peek = (on) => { clearTimeout(t); document.body.classList.toggle('hud-peek', on); };
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || !document.body.classList.contains('clean')) return;
+    if (e.clientY < 56) peek(true);
+    else if (!hud.contains(e.target) && e.clientY > 110) { clearTimeout(t); t = setTimeout(() => peek(false), 400); }
+  });
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    if (e.clientY < 48) { peek(true); t = setTimeout(() => peek(false), 5000); }
+    else if (!hud.contains(e.target)) peek(false);
+  });
+  hud.addEventListener('focusin', () => peek(true));
+  hud.addEventListener('focusout', () => setTimeout(() => !hud.contains(document.activeElement) && peek(false), 0));
+}
+
+/* ---------------- Timer drawer ---------------- */
+let drawer = null;
+
+function openTimerDrawer() {
+  if (drawer?.isConnected) { closeDrawer(); return; }
+  drawer = document.createElement('aside');
+  drawer.className = 'drawer glass';
+  drawer.setAttribute('aria-label', 'Pomodoro and writing sprint timer');
+  document.body.appendChild(drawer);
+  renderDrawer();
+  requestAnimationFrame(() => drawer.classList.add('open'));
+  drawer.addEventListener('click', onDrawerClick);
+  drawer.addEventListener('change', onDrawerChange);
+}
+
+function closeDrawer() {
+  if (!drawer) return;
+  const d = drawer; drawer = null;
+  d.classList.remove('open');
+  setTimeout(() => d.remove(), 320);
+}
+export const drawerOpen = () => !!drawer?.isConnected;
+export { closeDrawer };
+
+function renderDrawer() {
+  const s = getState();
+  const st = timer.status();
+  const book = activeBook();
+  drawer.innerHTML = `
+    <header class="drawer-head"><h2>Desk Clock</h2><button class="icon-btn" data-d="close" aria-label="Close">${icon('x')}</button></header>
+    <div class="dr-modes">${Object.entries(timer.MODES).map(([k, v]) => `<button class="chip" data-d="mode" data-mode="${k}">${v}</button>`).join('')}</div>
+    <div class="dr-face"><div class="dr-time">${st.text}</div><div class="dr-label">${st.label}</div>
+      <div class="dr-bar"><i></i></div></div>
+    <div class="dr-ctrl">
+      <button class="btn btn-primary" data-d="toggle">${icon(st.running ? 'pause' : 'play')}<span>${st.running ? 'Pause' : 'Start'}</span></button>
+      <button class="btn" data-d="reset">${icon('reset')} Reset</button>
+      <button class="btn btn-ghost" data-d="skip">${icon('skip')} Skip</button>
+    </div>
+    <div class="dr-sessions" aria-label="Session counter"></div>
+
+    <section class="dr-sec"><h3>Intervals</h3>
+      <div class="chip-row">${['25/5', '50/10', '90/20', 'custom'].map((p) => `<button class="chip ${s.settings.preset === p ? 'on' : ''}" data-d="preset" data-p="${p}">${p === 'custom' ? 'Custom' : p}</button>`).join('')}</div>
+      <div class="grid4 ${s.settings.preset === 'custom' ? '' : 'dim'}">
+        <label class="field"><span>Focus</span><input class="input sm" type="number" min="1" max="240" name="focusMin" value="${s.settings.focusMin}"></label>
+        <label class="field"><span>Break</span><input class="input sm" type="number" min="1" max="120" name="breakMin" value="${s.settings.breakMin}"></label>
+        <label class="field"><span>Long</span><input class="input sm" type="number" min="1" max="120" name="longBreakMin" value="${s.settings.longBreakMin}"></label>
+        <label class="field"><span>Long every</span><input class="input sm" type="number" min="2" max="12" name="longEvery" value="${s.settings.longEvery}"></label>
+      </div>
+      <label class="switch"><input type="checkbox" name="chime" ${s.settings.chime ? 'checked' : ''}><span></span> Brass chime when a session ends</label>
+      <label class="switch"><input type="checkbox" name="autoStart" ${s.settings.autoStart ? 'checked' : ''}><span></span> Auto-start the next interval</label>
+      <button class="btn btn-sm btn-ghost" data-d="testchime">${icon('bell')} Preview chime</button>
+    </section>
+
+    <section class="dr-sec"><h3>Writing sprint</h3>
+      <p class="muted small">Words you type in the Manuscript editor are counted automatically; add paper words at the end.</p>
+      <label class="field"><span>Book</span><select class="input sm" name="sprintBook">${s.books.map((b) => `<option value="${b.id}" ${b.id === book?.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('') || '<option value="">(no books yet)</option>'}</select></label>
+      <div class="chip-row">${[10, 15, 25, 45].map((m) => `<button class="chip" data-d="sprint" data-m="${m}">${m} min</button>`).join('')}
+        <input class="input sm" style="width:5.5rem" type="number" min="1" placeholder="min" name="sprintCustom" aria-label="Custom sprint minutes">
+        <button class="chip" data-d="sprintCustom">Go</button></div>
+      ${s.sprints.length ? `<ul class="mini-list">${s.sprints.slice(0, 5).map((sp) => `<li><span>${fmtDate(sp.date)} · ${sp.minutes} min</span><strong>${fmtNum(sp.words)} words</strong></li>`).join('')}</ul>` : ''}
+    </section>`;
+  paintDrawer(st);
+}
+
+function paintDrawer(st) {
+  if (!drawer) return;
+  const t = drawer.querySelector('.dr-time');
+  if (!t) return;
+  t.textContent = st.text;
+  drawer.querySelector('.dr-label').textContent = st.sprint ? `${st.label}${st.sprint.bookId ? ' · ' + (byId('books', st.sprint.bookId)?.title || '') : ''}` : st.label;
+  drawer.querySelector('.dr-bar i').style.width = `${st.progress * 100}%`;
+  drawer.querySelectorAll('[data-d=mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === st.mode));
+  const tg = drawer.querySelector('[data-d=toggle]');
+  const want = st.running ? 'Pause' : 'Start';
+  if (tg.textContent.trim() !== want) tg.innerHTML = `${icon(st.running ? 'pause' : 'play')}<span>${want}</span>`;
+  const inCycle = st.sessions % st.longEvery;
+  drawer.querySelector('.dr-sessions').innerHTML =
+    `${Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('')}<span>${st.today} today · ${st.sessions} total</span>`;
+}
+
+function onDrawerClick(e) {
+  const b = e.target.closest('[data-d]');
+  if (!b) return;
+  const d = b.dataset.d;
+  if (d === 'close') return closeDrawer();
+  if (d === 'toggle') timer.toggle();
+  if (d === 'reset') timer.reset();
+  if (d === 'skip') timer.skip();
+  if (d === 'mode') timer.setMode(b.dataset.mode);
+  if (d === 'testchime') audio.chime();
+  if (d === 'preset') {
+    const p = b.dataset.p;
+    if (p === 'custom') timer.applyPreset('custom', readCustom());
+    else timer.applyPreset(p);
+    renderDrawer();
+  }
+  if (d === 'sprint' || d === 'sprintCustom') {
+    const minutes = d === 'sprint' ? +b.dataset.m : +drawer.querySelector('[name=sprintCustom]').value;
+    if (!minutes) return toast('Enter how many minutes the sprint should last.', { kind: 'error' });
+    const bookId = drawer.querySelector('[name=sprintBook]').value;
+    timer.startSprint({ bookId, minutes });
+    renderDrawer();
+  }
+}
+
+function readCustom() {
+  const n = (name, min, max) => Math.max(min, Math.min(max, Number(drawer.querySelector(`[name=${name}]`).value) || min));
+  return { focusMin: n('focusMin', 1, 240), breakMin: n('breakMin', 1, 120), longBreakMin: n('longBreakMin', 1, 120), longEvery: n('longEvery', 2, 12) };
+}
+
+function onDrawerChange(e) {
+  const name = e.target.name;
+  if (['focusMin', 'breakMin', 'longBreakMin', 'longEvery'].includes(name)) {
+    timer.applyPreset('custom', readCustom());
+    renderDrawer();
+  }
+  if (name === 'chime' || name === 'autoStart') update((s) => (s.settings[name] = e.target.checked));
+}
+
+/* ---------------- Settings & backup ---------------- */
+async function openSettings() {
+  const s = getState();
+  const est = await storageEstimate();
+  const perm = notifPermission();
+  modal({
+    title: 'Settings & Backup',
+    subtitle: 'Everything is stored privately in this browser.',
+    body: `
+      <section class="set-sec">
+        <h3>Reminders</h3>
+        <label class="switch"><input type="checkbox" data-s="notif" ${s.settings.notifications ? 'checked' : ''}><span></span> Browser notifications for reminders</label>
+        <p class="muted small">Permission: <strong>${esc(perm)}</strong>. If blocked or unsupported, reminders show as in-app banners while this tab is open.</p>
+        <button class="btn btn-sm" data-s="test">${icon('bell')} Send a test reminder</button>
+      </section>
+      <section class="set-sec">
+        <h3>Background</h3>
+        <p class="muted small"><em>Study desk</em> is the painted desk scene (the default). <em>Painted library</em> and <em>Drawn library</em> put separate desk items in front of a library. <em>My picture</em> uses your upload, with the desk items in front (landscape 16:9 works best; the desk covers the bottom ~40%).</p>
+        <div class="bg-row">
+          <div class="bg-preview"></div>
+          <div class="bg-actions">
+            <div class="seg" role="group" aria-label="Background picture">
+              <button data-s="bgMode" data-v="scene">Study desk</button>
+              <button data-s="bgMode" data-v="art">Painted library</button>
+              <button data-s="bgMode" data-v="drawn">Drawn library</button>
+              <button data-s="bgMode" data-v="custom">My picture</button>
+            </div>
+            <div class="row gap">
+              <label class="btn btn-primary btn-sm">${icon('image')} Upload image<input type="file" accept="image/*" data-s="bg" hidden></label>
+              <button class="btn btn-sm btn-ghost" data-s="bgRemove">Remove my picture</button>
+            </div>
+            <label class="switch"><input type="checkbox" data-s="autoTheme" ${s.settings.autoTheme ? 'checked' : ''}><span></span> Match app colours to the picture</label>
+            <div class="swatches" title="Current theme colours"></div>
+            <label class="field inline"><span>Show</span><select class="input sm" data-s="bgPos">${[['top', 'Top of image'], ['center', 'Middle'], ['bottom', 'Bottom of image']].map(([k, l]) => `<option value="${k}" ${(s.settings.bgPos || 'center') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          </div>
+        </div>
+      </section>
+      <section class="set-sec">
+        <h3>Ambience</h3>
+        <label class="switch"><input type="checkbox" data-s="amb" ${s.settings.ambience ? 'checked' : ''}><span></span> Library ambience (rain, room tone, page turns)</label>
+        <label class="switch"><input type="checkbox" data-s="chime" ${s.settings.chime ? 'checked' : ''}><span></span> Timer chime</label>
+      </section>
+      <section class="set-sec">
+        <h3>Backup</h3>
+        <p class="muted small">Exports books, characters, playlists, calendar, courses and <em>all uploaded files</em> into one JSON file.
+          ${est ? `Using ${fmtBytes(est.usage)} of ~${fmtBytes(est.quota)}.` : ''}</p>
+        <div class="row gap">
+          <button class="btn btn-primary" data-s="export">${icon('download')} Export backup</button>
+          <label class="btn">${icon('upload')} Import backup<input type="file" accept="application/json,.json" data-s="import" hidden></label>
+          <button class="btn btn-ghost" data-s="persist">Keep storage persistent</button>
+        </div>
+      </section>
+      <section class="set-sec">
+        <h3>Keyboard</h3>
+        <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–4</kbd> sections · <kbd>Esc</kbd> back to desk</p>
+      </section>
+      <section class="set-sec danger-zone">
+        <h3>Danger zone</h3>
+        <button class="btn btn-danger btn-sm" data-s="wipe">${icon('trash')} Erase all data</button>
+      </section>`,
+    onOpen: (root) => {
+      // Background section: preview, mode buttons and theme swatches follow the stored settings.
+      const paintBg = async () => {
+        const st = getState().settings;
+        const src = bgSource(st);
+        root.querySelectorAll('[data-s="bgMode"]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.v === src);
+          if (b.dataset.v === 'custom') b.disabled = !st.customBg;
+        });
+        root.querySelector('[data-s="bgRemove"]').hidden = !st.customBg;
+        root.querySelector('.swatches').innerHTML = swatches(activeTheme(st));
+        const prev = root.querySelector('.bg-preview');
+        const url = await bgURL(st);
+        prev.classList.toggle('empty', !url);
+        prev.innerHTML = url ? `<img alt="Current background" src="${url}">` : 'Drawn library';
+      };
+      paintBg();
+      const unsub = subscribe(() => root.isConnected ? paintBg() : unsub?.());
+      root.addEventListener('change', async (e) => {
+        const k = e.target.dataset.s;
+        if (k === 'notif') e.target.checked ? await enableNotifications() : disableNotifications();
+        if (k === 'amb') { update((st) => (st.settings.ambience = e.target.checked)); audio.setAmbience(e.target.checked); }
+        if (k === 'chime') update((st) => (st.settings.chime = e.target.checked));
+        if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
+        if (k === 'autoTheme') {
+          update((st) => (st.settings.autoTheme = e.target.checked));
+          await ensureTheme();
+        }
+        if (k === 'bg' && e.target.files[0]) {
+          const file = e.target.files[0];
+          if (!file.type.startsWith('image/')) return toast('Please choose an image file.', { kind: 'error' });
+          await putBlob('bg:custom', file);
+          update((st) => (st.settings.customBg = Date.now()));
+          await ensureTheme();
+          toast(activeTheme() ? 'The app colours now match your picture. Close settings to see it.' : 'Your background is up. Close settings to see it.', { title: 'Background changed', kind: 'success' });
+        }
+        if (k === 'import' && e.target.files[0]) {
+          if (!(await confirmBox('Importing replaces everything currently stored in this browser.', { okLabel: 'Replace', title: 'Import backup?' }))) return;
+          try { await importBackup(e.target.files[0]); } catch (err) { toast(err.message, { title: 'Import failed', kind: 'error' }); }
+        }
+      });
+      root.addEventListener('click', async (e) => {
+        const k = e.target.closest('[data-s]')?.dataset.s;
+        if (k === 'test') testReminder();
+        if (k === 'bgMode') {
+          const v = e.target.closest('[data-s]').dataset.v;
+          if (v === 'custom') return; // "My picture" is on whenever one is uploaded
+          if (getState().settings.customBg && !(await confirmBox('This removes your uploaded picture. Upload it again any time.', { okLabel: 'Remove picture', title: 'Switch background?' }))) return;
+          if (getState().settings.customBg) await delBlob('bg:custom');
+          update((st) => { st.settings.customBg = false; st.settings.bgMode = v; });
+        }
+        if (k === 'bgRemove') {
+          await delBlob('bg:custom');
+          update((st) => (st.settings.customBg = false));
+        }
+        if (k === 'export') exportBackup();
+        if (k === 'persist') {
+          const ok = await navigator.storage?.persist?.();
+          toast(ok ? 'The browser will keep your files unless you clear site data.' : 'The browser declined (it may grant this after more use).', { title: 'Persistent storage' });
+        }
+        if (k === 'wipe' && (await confirmBox('This erases every book, date, folder and file in this browser. Export a backup first if unsure.', { okLabel: 'Erase everything' }))) {
+          await wipeEverything();
+          toast('All data erased.', { kind: 'info' });
+        }
+      });
+    },
+  });
+}
