@@ -1,6 +1,6 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
-import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile } from './google.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
@@ -26,9 +26,9 @@ const NAV = [
 
 export function initHud(host) {
   host.innerHTML = `
-    <div class="brand" title="Nurel’s Nook — study desk & book studio">
+    <div class="brand" title="nurel’s nook · study desk & book studio">
       <span class="brand-mark">${icon('quill')}</span>
-      <span class="brand-text"><span class="brand-name">Nurel’s <em>Nook</em></span><span class="brand-sub">study desk &amp; book studio</span></span>
+      <span class="brand-text"><span class="brand-name">nurel’s <em>nook</em></span><span class="brand-sub">study desk &amp; book studio</span></span>
     </div>
     <nav class="nav" aria-label="Sections">
       ${NAV.map(([v, label, ic]) => `<button class="nav-btn" data-nav="${v}">${icon(ic)}<span>${label}</span></button>`).join('')}
@@ -41,6 +41,7 @@ export function initHud(host) {
       <button class="icon-btn" data-act="scratch" title="Quick note (N)" aria-label="Quick note">${icon('note')}</button>
       <button class="icon-btn" data-act="ambience" title="Library ambience" aria-label="Toggle library ambience">${icon('mute')}</button>
       <button class="icon-btn" data-act="lamp" title="Lamp: warm / focus / off (L)" aria-label="Cycle lamp">${icon('lamp')}</button>
+      <button class="icon-btn mode-btn" data-act="mode" title="Light / dark" aria-label="Switch between light and dark">${icon('sun')}</button>
       <button class="icon-btn" data-act="pov" title="Clean desk: hide the menus on the desk (P)" aria-label="Clean desk">${icon('eye')}</button>
       <button class="icon-btn" data-act="settings" title="Settings & backup" aria-label="Settings and backup">${icon('gear')}</button>
     </div>`;
@@ -72,6 +73,10 @@ export function initHud(host) {
     host.querySelector('[data-act=ambience]').innerHTML = icon(s.ambience ? 'sound' : 'mute');
     host.querySelector('[data-act=ambience]').classList.toggle('on', s.ambience);
     host.querySelector('[data-act=lamp]').classList.toggle('on', s.lamp !== 'off');
+    const light = document.documentElement.dataset.mode === 'light';
+    const mb = host.querySelector('[data-act=mode]');
+    mb.innerHTML = icon(light ? 'moon' : 'sun');
+    mb.title = light ? 'Switch to dark' : 'Switch to light';
     document.body.classList.toggle('clean', s.cleanDesk);
   };
   subscribe(paintToggles);
@@ -96,6 +101,7 @@ export const actions = {
     toast(on ? 'Soft rain on tall windows, the hush of the reading room, a page turning now and then.' : 'Ambience off.', { title: on ? 'Library ambience' : '', timeout: 3500 });
   },
   lamp: () => document.getElementById('lamp')?.click(),
+  mode: () => update((s) => (s.settings.mode = document.documentElement.dataset.mode === 'light' ? 'dark' : 'light')),
   pov: () => setPov(!getState().settings.cleanDesk),
   settings: () => openSettings(),
 };
@@ -260,6 +266,11 @@ async function openSettings() {
         <button class="btn btn-sm" data-s="test">${icon('bell')} Send a test reminder</button>
       </section>
       <section class="set-sec">
+        <h3>Appearance</h3>
+        <div class="seg" role="group" aria-label="Light or dark">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match my device']].map(([k, l]) => `<button data-s="mode" data-v="${k}" class="${(s.settings.mode || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <p class="muted small">The sun/moon button in the top bar switches quickly.</p>
+      </section>
+      <section class="set-sec">
         <h3>Background</h3>
         <p class="muted small">Use the painted <em>Study desk</em> or upload your own desk picture. Any picture with an <strong>empty clock face</strong>, an <strong>empty laptop screen</strong> and a <strong>lamp</strong> works: they are found automatically, the timer goes on the clock and your writing goes on the screen. Landscape (16:9) works best.</p>
         <div class="bg-row">
@@ -299,15 +310,14 @@ async function openSettings() {
       </section>
       <section class="set-sec google-sec">
         <h3>Google Calendar &amp; Drive</h3>
-        <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in your Google Drive.</p>
+        <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
         <label class="field"><span>Your Google OAuth Client ID</span><input class="input sm" data-s="gClient" value="${esc(s.settings.google?.clientId || '')}" placeholder="1234…apps.googleusercontent.com" spellcheck="false"></label>
-        <div class="row gap wrap g-actions"></div>
-        <p class="small g-status" aria-live="polite"></p>
+        <div class="g-rows" aria-live="polite"></div>
         <details class="small muted"><summary>How to get a Client ID (5 minutes, free)</summary>
           <ol class="g-steps">
             <li>Open <strong>console.cloud.google.com</strong> and create a project (any name).</li>
             <li>In <em>APIs &amp; Services → Library</em>, enable <strong>Google Calendar API</strong> and <strong>Google Drive API</strong>.</li>
-            <li>In <em>OAuth consent screen</em>, choose <em>External</em>, fill in the app name, and add your own Gmail as a <em>test user</em>.</li>
+            <li>In <em>OAuth consent screen</em>, choose <em>External</em>, fill in the app name, and add <em>every</em> Gmail you’ll connect (for Calendar and for Drive) as a <em>test user</em>.</li>
             <li>In <em>Credentials → Create credentials → OAuth client ID</em>, pick <em>Web application</em> and add this page’s address under <em>Authorized JavaScript origins</em>: <code>${esc(location.origin)}</code></li>
             <li>Copy the Client ID into the box above, then press <em>Connect</em>.</li>
           </ol></details>
@@ -345,15 +355,20 @@ async function openSettings() {
       paintBg();
       const paintGoogle = () => {
         const g = getState().settings.google || {};
-        const on = gIsConnected();
-        root.querySelector('.g-actions').innerHTML = on
-          ? `<button class="btn btn-sm btn-primary" data-s="gSync">${icon('calendar')} Sync calendar</button>
-             <button class="btn btn-sm" data-s="gBackup">${icon('upload')} Back up to Drive</button>
-             <button class="btn btn-sm" data-s="gRestore">${icon('download')} Restore from Drive</button>
-             <button class="btn btn-sm btn-ghost" data-s="gOff">Disconnect</button>`
-          : `<button class="btn btn-sm btn-primary" data-s="gOn">Connect Google</button>`;
         const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
-        root.querySelector('.g-status').innerHTML = on ? `Connected. Calendar synced: ${when(g.lastSync)} · Drive backup: ${when(g.lastBackup)}` : g.clientId ? 'Not connected in this tab.' : '';
+        const row = (kind, label, ic, actions, last) => {
+          const on = gIsConnected(kind), who = gAccount(kind);
+          return `<div class="g-row">
+            <div class="g-who">${icon(ic)}<div><strong>${label}</strong><small>${on ? `Connected: ${esc(who || 'Google account')}` : who ? `Last used: ${esc(who)} (not connected in this tab)` : 'Not connected'} · ${last}</small></div></div>
+            <div class="row gap wrap">${on ? `${actions}
+              <button class="btn btn-sm btn-ghost" data-s="gSwitch" data-k="${kind}">Use another account</button>
+              <button class="btn btn-sm btn-ghost" data-s="gOff" data-k="${kind}">Disconnect</button>`
+              : `<button class="btn btn-sm btn-primary" data-s="gOn" data-k="${kind}">Connect ${label}</button>${who ? `<button class="btn btn-sm btn-ghost" data-s="gSwitch" data-k="${kind}">Use another account</button>` : ''}`}</div>
+          </div>`;
+        };
+        root.querySelector('.g-rows').innerHTML =
+          row('calendar', 'Calendar', 'calendar', `<button class="btn btn-sm btn-primary" data-s="gSync">Sync calendar</button>`, `synced ${when(g.lastSync)}`) +
+          row('drive', 'Drive', 'folder', `<button class="btn btn-sm btn-primary" data-s="gBackup">${icon('upload')} Back up</button><button class="btn btn-sm" data-s="gRestore">${icon('download')} Restore</button>`, `backed up ${when(g.lastBackup)}`);
       };
       paintGoogle();
       const gRun = async (btn, fn) => {
@@ -364,8 +379,13 @@ async function openSettings() {
       root.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-s]');
         const k = btn?.dataset.s;
-        if (k === 'gOn') gRun(btn, async () => { await gConnect(); toast('Google is connected.', { kind: 'success' }); await gSync(); });
-        if (k === 'gOff') { gDisconnect(); paintGoogle(); }
+        const kind = btn?.dataset.k;
+        if (k === 'gOn' || k === 'gSwitch') gRun(btn, async () => {
+          const who = await gConnect(kind, { chooseAccount: k === 'gSwitch' });
+          toast(`${kind === 'calendar' ? 'Calendar' : 'Drive'} is connected${who ? ` to ${who}` : ''}.`, { kind: 'success' });
+          if (kind === 'calendar') await gSync();
+        });
+        if (k === 'gOff') { gDisconnect(kind); paintGoogle(); }
         if (k === 'gSync') gRun(btn, gSync);
         if (k === 'gBackup') gRun(btn, gBackup);
         if (k === 'gRestore') gRun(btn, async () => {
@@ -413,6 +433,7 @@ async function openSettings() {
           update((st) => { st.settings.customBg = false; });
         }
         if (k === 'spots') return openSpotEditor();
+        if (k === 'mode') { const v = e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.mode = v)); root.querySelectorAll('[data-s="mode"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); }
         if (k === 'strength') update((st) => (st.settings.themeStrength = e.target.closest('[data-s]').dataset.v));
         if (k === 'bgRemove') {
           await delBlob('bg:custom');

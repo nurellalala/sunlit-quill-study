@@ -48,6 +48,7 @@ function defaults() {
       bgPos: 'center',
       autoTheme: true, // recolour the app from the background picture
       google: { clientId: '', connectedOnce: false }, // Google Calendar + Drive (js/google.js)
+      mode: 'auto', // 'light' | 'dark' | 'auto' (follow the device)
       themeStrength: 'rich', // 'soft' | 'rich' | 'vivid': how strongly the picture's colours tint the app
       theme: null, // { h, s, h2, s2 } read from the picture by js/theme.js
       themeKey: null, // which picture `theme` was read from (see js/background.js)
@@ -131,7 +132,7 @@ function seed(s) {
       id: uid(), name: 'Rain on Tall Windows', type: 'study', bookId: null, groupBy: 'mood', groupValue: 'Calm focus',
       embedUrl: '', description: 'Low, steady, wordless — for long reading sessions.',
       tracks: [
-        { id: uid(), title: 'Library rain (in-app ambience)', artist: 'Nurel’s Nook', url: '' },
+        { id: uid(), title: 'Library rain (in-app ambience)', artist: 'nurel’s nook', url: '' },
         { id: uid(), title: 'Gymnopédie No. 1', artist: 'Erik Satie', url: '' },
         { id: uid(), title: 'Clair de Lune', artist: 'Claude Debussy', url: '' },
       ],

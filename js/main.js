@@ -18,11 +18,15 @@ import { isTyping } from './util.js';
 
 // Automatic theme from the background picture (applied first to avoid a colour flash).
 let lastTheme;
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+darkQuery.addEventListener?.('change', () => syncTheme());
 function syncTheme() {
+  const st = getState().settings;
+  const mode = st.mode === 'light' || st.mode === 'dark' ? st.mode : darkQuery.matches ? 'dark' : 'light';
+  document.documentElement.dataset.mode = mode;
   const t = activeTheme();
-  const strength = getState().settings.themeStrength;
-  const key = JSON.stringify(t) + strength;
-  if (key !== lastTheme) { lastTheme = key; applyTheme(t, strength); }
+  const key = JSON.stringify(t) + st.themeStrength + mode;
+  if (key !== lastTheme) { lastTheme = key; applyTheme(t, st.themeStrength, mode); }
   ensureTheme();
 }
 syncTheme();

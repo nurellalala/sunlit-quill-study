@@ -226,3 +226,7 @@ body[data-lamp='off'] .stage-glow { opacity: 0; }
 .stage > .desk-cat { z-index: 2; filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)); }
 .stage > .desk-cat:hover { filter: drop-shadow(0 8px 6px rgba(90, 45, 15, 0.3)) brightness(1.04); }
 .lt-dot { display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.4em; border-radius: 50%; background: var(--pill, #c9a25e); vertical-align: 0.05em; }
+
+/* light mode: the desk behind the sections is softened with a pale veil instead of darkened */
+:root[data-mode='light'] body:not([data-view='desk']) #scene { filter: blur(6px) brightness(1.04) saturate(0.85); }
+:root[data-mode='light'] body:not([data-view='desk']) #scene::after { content: ''; position: absolute; inset: 0; background: rgba(255, 250, 240, 0.45); z-index: 9; }

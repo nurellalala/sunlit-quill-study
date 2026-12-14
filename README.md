@@ -1,4 +1,4 @@
-# Nurel’s Nook
+# nurel’s nook
 
 *study desk & book studio*
 
@@ -27,9 +27,10 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 - **Courses** (its own tab). Pick a course from the pills at the top to see one page with everything for it: tasks done and the next deadline, a task list with due dates, **Exams & deadlines** (they appear on the calendar and get reminders), and the course's **Files**. Click any file to open it: PDFs, images, text, audio and video preview right there, and everything has a Download button. Upload with the button or by dropping files on the Files card, or add a link.
 - **Course & Book Folders.** Every course and every book gets its own folder automatically, and you can add custom folders. You can upload any file (stored in **IndexedDB**), add links and write notes. You can preview images, PDFs, text, audio and video, search, filter by type, move and rename. Drag and drop is supported.
 - **Background.** The default is the painted **Study desk** (`assets/bg/study-desk.webp`). In *Settings → Background* you can **upload your own desk picture**. It is used exactly like the study desk (no extra desk items are drawn on top), as long as it has an **empty clock face**, an **empty laptop screen** and a **lamp**: the app finds them by itself (`js/detect.js`) and puts the timer on the clock, the laptop view on the screen and the light switch on the lamp. If something is missed or a little off, **Adjust spots** lets you drag the clock, the screen's four corners, the lamp, the cat, and optionally a notebook and a mug onto the picture. Uploads are stored in IndexedDB and included in backups. *Show* picks which part of the image stays visible.
+- **Light and dark.** *Settings → Appearance* has **Light**, **Dark** and **Match my device**, and the sun/moon button in the top bar switches instantly. Both follow the colours of your picture.
 - **Colours from your picture.** With **Match app colours to the picture** on (the default), the app picks up to five colours from the picture and recolours the menus, panels, cards, text and buttons to match, so a green picture gives a green theme (`js/theme.js`). **Soft / Rich / Vivid** sets how strongly. The swatches show the app colours and the colours found in the picture.
 - **Backups.** *Settings → Export backup* saves everything, including uploaded files, to a single JSON file. *Import* restores it.
-- **Google Calendar & Google Drive** (optional, *Settings → Google Calendar & Drive*). *Sync calendar* copies your dates to your Google Calendar (with their reminders, updated on each sync) and shows your Google events in the app's calendar. *Back up to Drive* saves the full backup in the app's private Drive folder, and *Restore from Drive* brings it back. This needs a free Google OAuth Client ID (steps below). Without it, *Download dates as .ics* gives a file that Google Calendar, Apple Calendar or Outlook can import.
+- **Google Calendar & Google Drive** (optional, *Settings → Google Calendar & Drive*). Calendar and Drive connect **separately, so each can use a different Google account** (for example a student account's calendar and a personal account's Drive; *Use another account* switches). *Sync calendar* copies your dates to that Google Calendar (with their reminders, updated on each sync) and shows your Google events in the app's calendar. *Back up to Drive* saves the full backup in the app's private Drive folder, and *Restore from Drive* brings it back. This needs a free Google OAuth Client ID (steps below). Without it, *Download dates as .ics* gives a file that Google Calendar, Apple Calendar or Outlook can import.
 
 All data stays in your browser (`localStorage` for data, `IndexedDB` for files). There is no server and no account. Google is only contacted if you connect it.
 
@@ -67,9 +68,9 @@ Google only lets a web page use your Calendar and Drive through a *Client ID* th
 
 1. Open <https://console.cloud.google.com/> and create a project (any name).
 2. In **APIs & Services → Library**, enable **Google Calendar API** and **Google Drive API**.
-3. In **OAuth consent screen**, choose *External*, fill in an app name and your email, and add your own Gmail address under **Test users**.
+3. In **OAuth consent screen**, choose *External*, fill in an app name and your email, and add **every Gmail you'll connect** (the Calendar one and the Drive one) under **Test users**.
 4. In **Credentials → Create credentials → OAuth client ID**, choose *Web application*. Under **Authorized JavaScript origins** add the address you open the app at, for example `http://localhost:5173` or your GitHub Pages address.
-5. Copy the Client ID into *Settings → Google Calendar & Drive* and press **Connect Google**.
+5. Copy the Client ID into *Settings → Google Calendar & Drive*, then press **Connect Calendar** and **Connect Drive** and pick an account for each. One Client ID works for all your accounts.
 
 The app asks for two permissions: *see and edit events on your calendars* (to add your dates and show your events) and *its own app data in Drive* (it cannot see your other Drive files). The sign-in lasts about an hour; press Connect again after that.
 

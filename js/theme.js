@@ -102,7 +102,7 @@ export async function themeFromImage(blob) {
 }
 
 /** Turn a theme into the full set of CSS variables. */
-export function themeVars(t, strength = 'rich') {
+export function themeVars(t, strength = 'rich', mode = 'dark') {
   const k = STRENGTH[strength] || STRENGTH.rich;
   const S = clamp(t.s * k, 38, 92);
   const S2 = clamp(t.s2 * k, 36, 88);
@@ -142,19 +142,30 @@ export function themeVars(t, strength = 'rich') {
     '--parchment-3': hsl(t.h, paper * 0.8, 82),
     '--ink': hsl(t.h, clamp(dark, 20, 40), 14),
     '--ink-soft': hsl(t.h, clamp(dark * 0.8, 14, 30), 34),
+    ...(mode === 'light' ? {
+      // light paper panels tinted with the picture's colour, ink text
+      '--walnut-950': hsl(t.h, paper * 0.7, 90),
+      '--walnut-900': hsl(t.h, paper * 0.7, 94),
+      '--walnut-800': hsl(t.h, paper * 0.75, 96),
+      '--walnut-700': hsl(t.h, paper * 0.8, 89),
+      '--walnut-900-rgb': rgb(t.h, paper * 0.7, 94),
+      '--walnut-800-rgb': rgb(t.h, paper * 0.75, 96),
+      '--walnut-700-rgb': rgb(t.h, paper * 0.8, 89),
+    } : {}),
   };
 }
 
-export function applyTheme(t, strength) {
+export function applyTheme(t, strength, mode = 'dark') {
   const root = document.documentElement.style;
-  if (!t) VARS.forEach((v) => root.removeProperty(v));
-  else Object.entries(themeVars(t, strength)).forEach(([k, v]) => root.setProperty(k, v));
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t ? themeVars(t, strength)['--walnut-800'] : '#231712');
+  VARS.forEach((v) => root.removeProperty(v));
+  if (t) Object.entries(themeVars(t, strength, mode)).forEach(([k, v]) => root.setProperty(k, v));
+  const bar = t ? themeVars(t, strength, mode)['--walnut-800'] : mode === 'light' ? '#fbf6ee' : '#231712';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
 }
 
 /** Swatches for Settings: the app's colours, then the colours picked from the picture. */
 export function swatches(t, strength) {
-  const v = t ? themeVars(t, strength) : { '--walnut-800': '#231712', '--brass': '#c9a25e', '--brass-2': '#e3c587', '--emerald': '#2f7d5e', '--verdigris': '#6cb89a', '--mint': '#9be0c3', '--mahogany': '#5a2e22', '--parchment': '#f6f0e4' };
+  const v = t ? themeVars(t, strength, document.documentElement.dataset.mode) : { '--walnut-800': '#231712', '--brass': '#c9a25e', '--brass-2': '#e3c587', '--emerald': '#2f7d5e', '--verdigris': '#6cb89a', '--mint': '#9be0c3', '--mahogany': '#5a2e22', '--parchment': '#f6f0e4' };
   const app = ['--walnut-800', '--brass', '--brass-2', '--emerald', '--verdigris', '--mint', '--mahogany', '--parchment'].map((k) => `<i style="background:${v[k]}"></i>`).join('');
   const pic = (t?.palette || []).map((c) => `<i class="pic" title="From your picture" style="background:hsl(${c.h} ${c.s}% ${clamp(c.l, 25, 75)}%)"></i>`).join('');
   return app + (pic ? `<span class="sw-sep" title="Colours found in the picture"></span>${pic}` : '');

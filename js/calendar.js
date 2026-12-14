@@ -46,7 +46,7 @@ export function render() {
           <button class="btn btn-sm btn-ghost" data-a="today">Today</button>
           <button class="icon-btn" data-a="next" aria-label="Next">${icon('chevR')}</button></div>
         <button class="btn ${notifOn ? 'btn-emerald' : ''}" data-a="notif" title="Browser permission: ${perm}">${icon('bell')} ${notifOn ? (perm === 'granted' ? 'Notifications on' : 'In-app reminders') : 'Enable reminders'}</button>
-        <button class="btn" data-a="gsync" title="Copy your dates to Google Calendar and show your Google events here">${icon('calendar')} ${s.googleEvents?.length || gConnected() ? 'Sync Google' : 'Google Calendar'}</button>
+        <button class="btn" data-a="gsync" title="Copy your dates to Google Calendar and show your Google events here">${icon('calendar')} ${s.googleEvents?.length || gConnected('calendar') ? 'Sync Google' : 'Google Calendar'}</button>
         <button class="btn btn-primary" data-a="add">${icon('plus')} Add date</button>
       </div>
     </div>

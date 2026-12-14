@@ -47,6 +47,39 @@
   --shadow-paper: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 10px 30px -14px rgba(20, 10, 5, 0.55), 0 2px 4px rgba(20, 10, 5, 0.18);
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --hud-h: 64px;
+
+  /* text and fills on the glass panels (swapped in light mode) */
+  --on-glass: var(--parchment);
+  --on-glass-2: var(--parchment-2);
+  --accent-text: var(--brass-2);
+  --mint-text: var(--mint);
+  --warn-text: #f0a58f;
+  --glass-input: rgba(255, 248, 235, 0.08);
+  --veil: rgba(0, 0, 0, 0.18);
+  color-scheme: dark;
+}
+
+/* ---------- Light mode (Settings → Appearance, or the sun/moon button) ----------
+   The glass panels turn to cream paper and their text to ink. js/theme.js sets the same
+   variables from your background picture when "Match app colours" is on. */
+:root[data-mode='light'] {
+  --walnut-950: #f3ebdd;
+  --walnut-900: #f7f0e4;
+  --walnut-800: #fbf6ee;
+  --walnut-700: #efe3cf;
+  --walnut-900-rgb: 247, 240, 228;
+  --walnut-800-rgb: 251, 246, 238;
+  --walnut-700-rgb: 239, 227, 207;
+  --on-glass: #2b1d16;
+  --on-glass-2: #5e4a3c;
+  --accent-text: var(--brass-ink);
+  --mint-text: var(--emerald);
+  --warn-text: #a8432c;
+  --glass-input: rgba(255, 255, 255, 0.8);
+  --veil: rgba(255, 255, 255, 0.35);
+  --glass-line: rgba(var(--brass-rgb), 0.38);
+  --shadow: 0 18px 50px -20px rgba(80, 50, 20, 0.35), 0 2px 8px rgba(80, 50, 20, 0.12);
+  color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -55,7 +88,7 @@ body {
   margin: 0;
   overflow: hidden;
   background: var(--walnut-950);
-  color: var(--parchment);
+  color: var(--on-glass);
   font: 15px/1.55 var(--f-sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -150,7 +183,7 @@ kbd { font: 600 0.75rem var(--f-sans); padding: 0.1rem 0.4rem; border-radius: 5p
 .btn-ghost:hover { background: rgba(var(--brass-rgb), 0.14); border-color: transparent; }
 .btn-danger { border-color: rgba(181, 84, 60, 0.6); color: var(--danger); background: rgba(181, 84, 60, 0.06); }
 .btn-danger:hover { background: rgba(181, 84, 60, 0.16); border-color: var(--danger); }
-.glass .btn-danger, .drawer .btn-danger { color: #f0a58f; }
+.glass .btn-danger, .drawer .btn-danger { color: var(--warn-text); }
 .btn-sm { padding: 0.38rem 0.75rem; font-size: 0.8rem; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--emerald); cursor: pointer; text-decoration: underline; font-size: 0.8rem; }
@@ -166,7 +199,7 @@ kbd { font: 600 0.75rem var(--f-sans); padding: 0.1rem 0.4rem; border-radius: 5p
   transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
 .icon-btn:hover { background: rgba(var(--brass-rgb), 0.16); }
-.icon-btn.on { color: var(--mint); border-color: rgba(var(--mint-rgb), 0.35); background: rgba(var(--verdigris-rgb), 0.12); }
+.icon-btn.on { color: var(--mint-text); border-color: rgba(var(--mint-rgb), 0.35); background: rgba(var(--verdigris-rgb), 0.12); }
 .icon-btn.sm { width: 30px; height: 30px; }
 .icon-btn.xs { width: 26px; height: 26px; }
 .icon-btn.xs .ico { width: 0.95em; height: 0.95em; }
@@ -243,7 +276,7 @@ textarea.input { resize: vertical; font-family: var(--f-sans); }
 .input:focus { outline: none; border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(var(--verdigris-rgb), 0.25); background: #fffdf8; }
 .input.sm { padding: 0.4rem 0.6rem; font-size: 0.85rem; }
 input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
-.glass .input, .drawer .input, .scratchpad .input { background: rgba(255, 248, 235, 0.08); color: var(--parchment); border-color: rgba(var(--brass-rgb), 0.3); }
+.glass .input, .drawer .input, .scratchpad .input { background: var(--glass-input); color: var(--on-glass); border-color: rgba(var(--brass-rgb), 0.3); }
 .glass .input:focus, .drawer .input:focus { background: rgba(255, 248, 235, 0.14); }
 .glass select.input option, .drawer select.input option, .scratchpad select option { color: var(--ink); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
@@ -277,8 +310,8 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 
 .lead-num { font: 600 2.6rem/1 var(--f-display); color: var(--ink); margin: 0.3rem 0; }
 .lead-num small { font: 400 1rem var(--f-serif); opacity: 0.7; }
-.modal .lead-num { color: var(--parchment); }
-.modal .lead-num small { color: var(--parchment); }
+.modal .lead-num { color: var(--on-glass); }
+.modal .lead-num small { color: var(--on-glass); }
 
 /* ---------- modal ---------- */
 .modal-backdrop {
@@ -305,13 +338,13 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 .modal-backdrop.open .modal { transform: none; }
 .modal-wide { width: min(780px, 100%); }
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.2rem 1.4rem 0.8rem; border-bottom: 1px solid rgba(var(--brass-rgb), 0.18); }
-.modal-head h2 { color: var(--parchment); }
+.modal-head h2 { color: var(--on-glass); }
 .modal-head p { font-size: 0.85rem; margin-top: 0.2rem; }
 .modal-body { padding: 1.1rem 1.4rem; overflow: auto; }
 .modal-body .input { background: rgba(255, 248, 235, 0.92); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.9rem 1.4rem 1.2rem; border-top: 1px solid rgba(var(--brass-rgb), 0.18); }
-.modal-foot .btn-danger { margin-right: auto; color: #f0a58f; }
-.modal .chip { color: var(--parchment); }
+.modal-foot .btn-danger { margin-right: auto; color: var(--warn-text); }
+.modal .chip { color: var(--on-glass); }
 .modal .check-chip.on { color: #fff; }
 
 .preview-img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; border-radius: var(--r-sm); }
@@ -333,12 +366,12 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 }
 .toast.leaving { animation: toast-out 0.3s forwards; }
 .toast-icon { color: var(--brass); padding-top: 2px; }
-.toast-success .toast-icon { color: var(--mint); }
-.toast-error .toast-icon { color: #f0a58f; }
+.toast-success .toast-icon { color: var(--mint-text); }
+.toast-error .toast-icon { color: var(--warn-text); }
 .toast-reminder { border-color: var(--verdigris); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--verdigris-rgb), 0.18), 0 0 30px rgba(var(--mint-rgb), 0.18); }
-.toast-reminder .toast-icon { color: var(--mint); animation: ring 1.2s ease 2; }
+.toast-reminder .toast-icon { color: var(--mint-text); animation: ring 1.2s ease 2; }
 .toast-body { flex: 1; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.88rem; }
-.toast-body strong { font: 600 1.05rem var(--f-serif); color: var(--brass-2); }
+.toast-body strong { font: 600 1.05rem var(--f-serif); color: var(--accent-text); }
 .toast-actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
 .toast-close { background: none; border: 0; cursor: pointer; opacity: 0.6; padding: 2px; }
 .toast-close:hover { opacity: 1; }

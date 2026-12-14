@@ -32,7 +32,7 @@ export async function importBackup(file) {
 
 /** Replace everything with a backup object (from a file or Google Drive). */
 export async function restoreBackup(data) {
-  if (!data || data.app !== 'sunlit-quill-study' || !data.state) throw new Error('This does not look like a Nurel’s Nook backup.');
+  if (!data || data.app !== 'sunlit-quill-study' || !data.state) throw new Error('This does not look like a nurel’s nook backup.');
   // keep this browser's Google connection settings
   const g = getState().settings.google;
   if (g) data.state.settings = { ...(data.state.settings || {}), google: g };

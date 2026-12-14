@@ -191,12 +191,12 @@ function loop() {
   if (st.running && st.remaining <= 0) complete();
   const now = status();
   tickers.forEach((fn) => fn(now));
-  if (now.running) document.title = `${now.text} · ${now.label} — Nurel’s Nook`;
+  if (now.running) document.title = `${now.text} · ${now.label} · nurel’s nook`;
   else if (document.title !== lastTitle) document.title = lastTitle;
 }
 
 export function initTimer() {
-  lastTitle = 'Nurel’s Nook';
+  lastTitle = 'nurel’s nook';
   // If the page was closed while a session ran out, finish it quietly.
   const t = getState().timer;
   if (t.running && t.endAt < Date.now()) complete();
