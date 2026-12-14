@@ -22,6 +22,7 @@ const TEXT_SIZES = [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Large
 const NAV = [
   ['desk', 'Desk', 'desk'],
   ['studio', 'Book Studio', 'book'],
+  ['music', 'Playlists', 'music'],
   ['courses', 'Courses', 'cap'],
   ['calendar', 'Calendar', 'calendar'],
   ['vault', 'Folders', 'folder'],
@@ -332,7 +333,7 @@ async function openSettings() {
       </section>
       <section class="set-sec">
         <h3>Keyboard</h3>
-        <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–5</kbd> sections · <kbd>Esc</kbd> back to desk</p>
+        <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–6</kbd> sections · <kbd>Esc</kbd> back to desk</p>
       </section>
       <section class="set-sec danger-zone">
         <h3>Danger zone</h3>

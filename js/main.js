@@ -9,6 +9,7 @@ import { initScratchpad, toggleScratchpad } from './scratchpad.js';
 import { initTimer, toggle as toggleTimer } from './timer.js';
 import { initReminders } from './reminders.js';
 import { mountStudio, render as renderStudio } from './studio.js';
+import { mountMusic, render as renderMusic } from './music.js';
 import { mountCalendar, render as renderCalendar } from './calendar.js';
 import { mountCourses, render as renderCourses } from './courses.js';
 import { mountVault, render as renderVault } from './vault.js';
@@ -39,13 +40,14 @@ initScratchpad($('#scratchpad'));
 initScene($('#scene'));
 initHud($('#hud'));
 mountStudio($('#view-studio'));
+mountMusic($('#view-music'));
 mountCalendar($('#view-calendar'));
 mountCourses($('#view-courses'));
 mountVault($('#view-vault'));
 initTimer();
 initReminders();
 
-const renderers = { studio: renderStudio, courses: renderCourses, calendar: renderCalendar, vault: renderVault };
+const renderers = { studio: renderStudio, music: renderMusic, courses: renderCourses, calendar: renderCalendar, vault: renderVault };
 
 function show({ view }) {
   document.body.dataset.view = view;
@@ -75,7 +77,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'p') setPov(!getState().settings.cleanDesk);
   else if (k === 'l') actions.lamp();
   else if (k === 't') actions.timer();
-  else if (/^[1-5]$/.test(k)) navigate(VIEWS[+k - 1]);
+  else if (/^[1-6]$/.test(k)) navigate(VIEWS[+k - 1]);
 });
 
 // Clicking the dimmed scene behind an open view returns to the desk.

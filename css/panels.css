@@ -212,7 +212,7 @@ blockquote { margin: 0.2rem 0; padding: 0.3rem 0 0.3rem 0.9rem; border-left: 3px
 .twist.blurred p { filter: blur(6px); user-select: none; }
 .twist.blurred::after { content: 'Spoiler — click to reveal'; position: absolute; inset: 1.6rem 0 0; display: grid; place-items: center; font: italic 600 1rem var(--f-serif); color: #5b3b7a; }
 
-.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 1rem; }
 .pl-card header { display: flex; gap: 0.5rem; align-items: flex-start; margin-bottom: 0.3rem; }
 .pl-card header p { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
 .embed { border-radius: 12px; overflow: hidden; margin: 0.6rem 0; background: transparent; }
@@ -378,14 +378,14 @@ blockquote { margin: 0.2rem 0; padding: 0.3rem 0 0.3rem 0.9rem; border-left: 3px
   .hud-tools [data-act='ambience'] { display: none; }
   .mini-timer { padding: 0.35rem 0.55rem; gap: 0.3rem; margin: 0; }
   .mt-dot { display: none; }
-  .hud .icon-btn { width: 32px; height: 32px; }
-  .nav-btn { padding: 0.5rem; }
+  .hud .icon-btn { width: 30px; height: 32px; }
+  .nav-btn { padding: 0.5rem 0.4rem; }
   .hud { gap: 0.15rem; left: 6px; right: 6px; padding: 0 0.3rem; }
   .hud-tools [data-act='mode'] { display: none; } /* still in Settings → Appearance */
   .hud-tools { gap: 0; }
   .nav { gap: 0.1rem; }
 }
-@media (max-width: 380px) { .nav-btn { padding: 0.4rem 0.3rem; } .hud .icon-btn { width: 28px; } .mini-timer { padding: 0.3rem 0.4rem; font-size: 0.85rem; } }
+@media (max-width: 380px) { .nav-btn { padding: 0.4rem 0.25rem; } .hud .icon-btn { width: 28px; } .mini-timer { padding: 0.3rem 0.4rem; font-size: 0.85rem; } .hud-tools [data-act='scratch'] { display: none; } }
 /* installed on a phone (full screen): keep the bar below the notch */
 @supports (top: env(safe-area-inset-top)) {
   .hud { top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); }
@@ -601,3 +601,10 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 :is(.cal-layout, .cal-side, .vault-layout, .studio-layout, .ms-layout, .overview-grid, .days, .wk-head) > * { min-width: 0; }
 .day { overflow: hidden; }
 @media (max-width: 520px) { .wk-head { letter-spacing: 0.04em; font-size: 0.62rem; } .cal-main { padding-inline: 0.6rem; } }
+
+/* ---------- Playlists section ---------- */
+#view-music .pl-split { margin-bottom: 0.9rem; }
+#view-music > .pl-blurb { margin: 0 0 0.9rem; }
+.pl-tools { align-items: center; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.pl-tools .course-pills { flex: 1; min-width: 0; }
+.pl-card .badge svg { width: 12px; height: 12px; vertical-align: -1px; }

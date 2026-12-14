@@ -18,7 +18,7 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 - **Book Studio.** Book projects with title, tagline, synopsis, cover upload, status, word goal and progress, genres as tidy bubbles (type one and press Enter or comma), a chapter-based manuscript and a 14-day word chart.
   - **Manuscript formatting.** A toolbar for **bold**, *italic*, underline, strikethrough, headings, quotes, lists, scene breaks (✦), align left/centre/right/justify, and **left-to-right / right-to-left** paragraphs for Arabic. Arabic text uses the *Amiri* font. Pasting from Word or Google Docs keeps bold, italics and paragraphs and drops the rest. Word counts and sprints count the text only.
   - **Characters.** Role, **faith journey** (for example *The Seeker: searching for hidayah*, *The Returner: finding tawbah after a fall*, *The Steadfast: holding to istiqamah*, or write your own), traits, relationships, quote and aesthetic, plus a plot twist that is blurred as a spoiler until you click it.
-  - **Playlists**, split in two: **Study** playlists (for any focus session, shared by all books) and each book's **Soundtrack** (grouped by mood, character or chapter). Spotify, YouTube or SoundCloud embeds, or your own track lists (links or uploaded audio files). Spotify tracks use the compact player and playlists the full one, with no black block underneath.
+- **Playlists** (its own section in the top bar). Two sides: **Study** playlists for focus sessions and quiet time, and **Book Soundtracks**. For soundtracks, pick *All books* or one book, and group them by book, mood, character or chapter. Spotify, YouTube or SoundCloud embeds, or your own track lists (links or uploaded audio files). Music you start keeps playing while you use the rest of the app. Spotify tracks use the compact player and playlists the full one, with no black block underneath.
 - **Calendar & Important Dates.**
   - Month and week views with markers for each category. Click a day to see or add items.
   - The Important Date Tracker shows live countdown badges (*Today*, *Tomorrow*, *N days*, *overdue*), tags (*Course Deadline*, *Exam*, *Book Milestone*, *Personal*), checkboxes and filters.
@@ -107,7 +107,7 @@ The app asks for two permissions: *see and edit events on your calendars* (to ad
 | `N` | Toggle the quick-note scratchpad |
 | `L` | Cycle the lamp |
 | `P` | Clean desk on/off (keep the top bar visible) |
-| `1`–`5` | Desk · Book Studio · Courses · Calendar · Folders |
+| `1`–`6` | Desk · Book Studio · Playlists · Courses · Calendar · Folders |
 | `Esc` | Close modal/drawer → back to desk |
 
 ---
@@ -136,7 +136,7 @@ sunlit-quill-study/
     ├── main.js         # entry: mounts everything, routing, keyboard shortcuts
     ├── store.js        # app state (localStorage), seed data, domain helpers, constants
     ├── db.js           # IndexedDB blob storage (uploads, covers, audio) + object URLs
-    ├── router.js       # hash router: #/desk, #/studio/<tab>, #/courses/<courseId|schedule>, #/calendar, #/vault/<folderId>
+    ├── router.js       # hash router: #/desk, #/studio/<tab>, #/music, #/courses/<courseId|schedule>, #/calendar, #/vault/<folderId>
     ├── ui.js           # toast(), modal(), confirmBox(), promptBox(), formData()
     ├── util.js         # dates, formatting, escaping, PRNG, download helpers
     ├── icons.js        # inline SVG icon set
@@ -156,7 +156,8 @@ sunlit-quill-study/
     ├── backup.js       # JSON export/import including IndexedDB files
     ├── google.js       # Google sign-in, Calendar sync, Drive backup, .ics export
     ├── ics.js          # import .ics / Google Calendar export .zip (no sign-in)
-    ├── studio.js       # Book Studio: overview, manuscript, characters, playlists
+    ├── studio.js       # Book Studio: overview, manuscript, characters
+    ├── music.js        # Playlists section: study playlists + book soundtracks, embeds, audio player
     ├── editor.js       # manuscript formatting: toolbar, commands, clean paste
     ├── courses.js      # Courses: per-course tasks, exams & deadlines, files (click to open)
     ├── schedule.js     # weekly class timetable
@@ -186,7 +187,7 @@ sunlit-quill-study/
 - **Use a different default desk picture:** replace `assets/bg/study-desk.webp` (keep the clock face and laptop screen blank) and update `SCENE_SPOTS` in `js/spots.js` (the picture's pixel size, then each spot as fractions of the picture). The easiest way to get the numbers: upload the picture in Settings, fix anything in *Adjust spots*, and copy `settings.spots.custom` from `localStorage`.
 - **Tune the detection:** `js/detect.js` joins neighbouring pixels of nearly the same colour into flat regions (outlines stop them), then picks the roundest light region as the clock, the largest four-cornered region as the screen, and the brightest light-under-a-shade spot as the lamp. The thresholds are at the top of each `find…` function.
 - **Change the look:** the palette and fonts are CSS variables at the top of `css/base.css` (the automatic theme overrides the colours).
-- **Add a new embed provider:** extend `toEmbed()` in `js/studio.js`.
+- **Add a new embed provider:** extend `toEmbed()` in `js/music.js`.
 - **Data migrations:** state is versioned (`state.version`). `merge()` in `store.js` fills in new default keys for old saves. Bump the version and transform old data there if you change shapes. (The storage key is still `sunlit-quill-study:v1`, the project's first name, so nothing is lost.)
 
 ## Browser support

@@ -1,4 +1,4 @@
-// Book Creation Studio: projects, manuscript editor, character vault, playlists.
+// Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor } from './store.js';
 import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate } from './util.js';
@@ -8,7 +8,7 @@ import { putBlob, delBlob, blobURL } from './db.js';
 import { navigate, current } from './router.js';
 
 const ROLES = ['Protagonist', 'Antagonist', 'Deuteragonist', 'Mentor', 'Love interest', 'Foil', 'Supporting', 'Narrator', 'Other'];
-const TABS = [['overview', 'Overview', 'book'], ['manuscript', 'Manuscript', 'quill'], ['characters', 'Characters', 'user'], ['playlists', 'Playlists', 'music']];
+const TABS = [['overview', 'Overview', 'book'], ['manuscript', 'Manuscript', 'quill'], ['characters', 'Characters', 'user']];
 
 let root;
 
@@ -27,8 +27,7 @@ const JOURNEYS = [
   'The Tempter: whispering towards wrong',
   'The Hypocrite: faith only on the surface',
 ];
-const ui = { chapterId: null, roleFilter: 'All', revealAll: false, revealed: new Set(), plFilter: 'soundtrack', plGroup: 'mood', playing: null };
-const player = new Audio();
+const ui = { chapterId: null, roleFilter: 'All', revealAll: false, revealed: new Set() };
 
 export function mountStudio(el) {
   root = el;
@@ -63,6 +62,7 @@ const tab = () => (TABS.some(([k]) => k === current().sub) ? current().sub : 'ov
 
 export function render() {
   if (!root) return;
+  if (current().sub === 'playlists') return navigate('music'); // old address of the playlists
   const s = getState();
   const b = book();
   const scrollY = root.querySelector('.studio-main')?.scrollTop || 0;
@@ -76,7 +76,7 @@ export function render() {
         <div class="shelf-head"><h3>Bookshelf</h3><button class="btn btn-sm" data-a="newBook">${icon('plus')} New</button></div>
         <ul class="book-list">${s.books.map((x) => bookItem(x, x.id === b?.id)).join('') || '<li class="empty-note">No books yet — start one!</li>'}</ul>
       </aside>
-      <section class="studio-main">${!b ? emptyStudio() : tab() === 'manuscript' ? manuscript(b) : tab() === 'characters' ? characters(b) : tab() === 'playlists' ? playlists(b) : overview(b)}</section>
+      <section class="studio-main">${!b ? emptyStudio() : tab() === 'manuscript' ? manuscript(b) : tab() === 'characters' ? characters(b) : overview(b)}</section>
     </div>`;
   root.querySelector('.studio-main').scrollTop = scrollY;
   hydrateCovers();
@@ -265,173 +265,6 @@ function charModal(c) {
   });
 }
 
-/* ---------------- Playlists ---------------- */
-export function toEmbed(url) {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    const h = u.hostname.replace(/^www\./, '');
-    if (h.endsWith('spotify.com')) {
-      const path = u.pathname.replace(/^\/intl-[a-z-]+/i, '').replace(/^\/embed/, '');
-      // Spotify draws a compact player at 152px and a full one (with track list) at 352px
-      const compact = /^\/(track|episode)\//.test(path);
-      return { kind: `spotify ${compact ? 'compact' : 'full'}`, src: `https://open.spotify.com/embed${path}` };
-    }
-    if (h.endsWith('youtube.com') || h === 'youtu.be' || h.endsWith('youtube-nocookie.com')) {
-      const list = u.searchParams.get('list');
-      const v = h === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') || (u.pathname.startsWith('/embed/') ? u.pathname.split('/')[2] : '');
-      if (v && v !== 'videoseries') return { kind: 'youtube', src: `https://www.youtube-nocookie.com/embed/${v}${list ? `?list=${list}` : ''}` };
-      if (list) return { kind: 'youtube', src: `https://www.youtube-nocookie.com/embed/videoseries?list=${list}` };
-    }
-    if (h.endsWith('soundcloud.com')) return { kind: 'soundcloud', src: `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23c9a25e` };
-  } catch { /* not a URL */ }
-  return null;
-}
-const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac)(\?|$)/i.test(u || '');
-
-function groupName(p) {
-  if (p.groupBy !== ui.plGroup && ui.plGroup !== 'mood') return 'Other';
-  if (p.groupBy === 'character') return byId('characters', p.groupValue)?.name || 'Unknown character';
-  if (p.groupBy === 'chapter') {
-    for (const b of getState().books) { const c = b.chapters.find((x) => x.id === p.groupValue); if (c) return c.title; }
-    return 'Unknown chapter';
-  }
-  if (p.groupBy === 'mood') return p.groupValue || 'Any mood';
-  return ui.plGroup === 'mood' ? 'Any mood' : 'Other';
-}
-
-/** Playlists are split in two: Study (for focus sessions, shared by every book) and this book's Soundtrack. */
-function playlists(b) {
-  const s = getState();
-  const study = ui.plFilter === 'study';
-  const list = s.playlists.filter((p) => (study ? p.type === 'study' : p.type === 'soundtrack' && p.bookId === b.id));
-  const nStudy = s.playlists.filter((p) => p.type === 'study').length;
-  const nSound = s.playlists.filter((p) => p.type === 'soundtrack' && p.bookId === b.id).length;
-  const groupBy = study ? 'mood' : ui.plGroup;
-  const groups = {};
-  const saved = ui.plGroup; ui.plGroup = groupBy;
-  list.forEach((p) => (groups[groupName(p)] ||= []).push(p));
-  ui.plGroup = saved;
-  const names = Object.keys(groups).sort((a, z) => (a === 'Other') - (z === 'Other') || a.localeCompare(z));
-  const one = names.length === 1;
-  return `
-  <div class="pl-split" role="tablist" aria-label="Playlist type">
-    <button class="pl-side ${study ? 'on' : ''}" data-a="plFilter" data-v="study" role="tab" aria-selected="${study}">
-      <span class="pl-side-ic">${icon('timer')}</span><span><strong>Study</strong><small>Focus music for any session · ${nStudy}</small></span></button>
-    <button class="pl-side ${study ? '' : 'on'}" data-a="plFilter" data-v="soundtrack" role="tab" aria-selected="${!study}">
-      <span class="pl-side-ic">${icon('music')}</span><span><strong>Book Soundtrack</strong><small>${esc(b.title)} · ${nSound}</small></span></button>
-  </div>
-  <div class="toolbar">
-    <p class="muted small pl-blurb">${study ? 'Playlists for studying and writing sprints. They belong to you, not to one book.' : `Music for <em>${esc(b.title)}</em>, grouped by mood, character or chapter.`}</p>
-    <div class="row gap">
-      ${study ? '' : `<label class="field inline"><span>Group by</span><select class="input sm" data-a="plGroup">${[['mood', 'Mood'], ['character', 'Character'], ['chapter', 'Chapter']].map(([k, l]) => `<option value="${k}" ${ui.plGroup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
-      <button class="btn btn-primary" data-a="newPl" data-type="${study ? 'study' : 'soundtrack'}">${icon('plus')} ${study ? 'Study playlist' : 'Soundtrack playlist'}</button>
-    </div>
-  </div>
-  ${names.map((n) => `${one && n === 'Any mood' ? '' : `<h3 class="group-title">${esc(n)}</h3>`}<div class="pl-grid">${groups[n].map(plCard).join('')}</div>`).join('') || `<div class="empty-state card-parchment">${icon('music', 'xl')}<p>${study ? 'No study playlists yet.' : `No soundtrack for ${esc(b.title)} yet.`} Paste a Spotify or YouTube link, or build a track list.</p></div>`}`;
-}
-
-function plCard(p) {
-  const emb = toEmbed(p.embedUrl);
-  const tag = p.groupBy === 'character' ? byId('characters', p.groupValue)?.name : p.groupBy === 'chapter' ? groupNameChapter(p.groupValue) : p.groupBy === 'mood' ? p.groupValue : '';
-  return `<article class="pl-card card-parchment">
-    <header><div><h3>${esc(p.name)}</h3>
-      <p><span class="badge ${p.type === 'study' ? 'emerald' : 'brass'}">${p.type === 'study' ? 'Study Focus' : 'Book Soundtrack'}</span>
-      ${tag ? `<span class="badge ghost">${esc(p.groupBy)}: ${esc(tag)}</span>` : ''}</p></div>
-      <div class="card-tools"><button class="icon-btn sm" data-a="editPl" data-id="${p.id}" aria-label="Edit">${icon('edit')}</button>
-      <button class="icon-btn sm" data-a="delPl" data-id="${p.id}" aria-label="Delete">${icon('trash')}</button></div></header>
-    ${p.description ? `<p class="small muted">${esc(p.description)}</p>` : ''}
-    ${emb ? `<div class="embed ${emb.kind}"><iframe src="${esc(emb.src)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="${esc(p.name)} player"></iframe></div>`
-      : p.embedUrl ? `<a class="btn btn-sm" href="${esc(p.embedUrl)}" target="_blank" rel="noopener">${icon('open')} Open playlist link</a>` : ''}
-    <ol class="tracks">${p.tracks.map((t) => `<li class="${ui.playing === t.id ? 'playing' : ''}">
-      <button class="icon-btn xs" data-a="playTrack" data-pl="${p.id}" data-id="${t.id}" aria-label="Play ${esc(t.title)}" ${t.url || t.hasAudio ? '' : 'disabled'}>${icon(ui.playing === t.id ? 'pause' : 'play')}</button>
-      <span><strong>${esc(t.title)}</strong>${t.artist ? ` <small>— ${esc(t.artist)}</small>` : ''}${t.hasAudio ? ' <span class="badge ghost">file</span>' : ''}</span>
-      <button class="icon-btn xs" data-a="delTrack" data-pl="${p.id}" data-id="${t.id}" aria-label="Remove track">${icon('x')}</button></li>`).join('')}</ol>
-    <form class="track-add" data-pl="${p.id}">
-      <input class="input sm" name="title" placeholder="Track title" required>
-      <input class="input sm" name="artist" placeholder="Artist">
-      <input class="input sm" name="url" placeholder="Link or .mp3 URL (optional)">
-      <label class="icon-btn sm" title="Attach an audio file">${icon('upload')}<input type="file" accept="audio/*" name="audio" hidden></label>
-      <button class="btn btn-sm">${icon('plus')}</button>
-    </form>
-  </article>`;
-}
-function groupNameChapter(id) {
-  for (const b of getState().books) { const c = b.chapters.find((x) => x.id === id); if (c) return c.title; }
-  return '';
-}
-
-function plModal(p, preset = {}) {
-  const b = book();
-  const isNew = !p;
-  const type = preset.type || 'soundtrack';
-  p = p || { id: uid(), name: '', type, bookId: type === 'study' ? null : b?.id || null, groupBy: 'mood', groupValue: '', embedUrl: '', description: '', tracks: [] };
-  const valueField = (groupBy, bookId) => {
-    const s = getState();
-    if (groupBy === 'character') return `<select class="input" name="groupValue">${s.characters.filter((c) => !bookId || c.bookId === bookId).map((c) => `<option value="${c.id}" ${c.id === p.groupValue ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">(no characters)</option>'}</select>`;
-    if (groupBy === 'chapter') {
-      const bk = byId('books', bookId) || b;
-      return `<select class="input" name="groupValue">${(bk?.chapters || []).map((c) => `<option value="${c.id}" ${c.id === p.groupValue ? 'selected' : ''}>${esc(c.title)}</option>`).join('') || '<option value="">(no chapters)</option>'}</select>`;
-    }
-    if (groupBy === 'mood') return `<input class="input" name="groupValue" value="${esc(byId('characters', p.groupValue) ? '' : p.groupValue)}" placeholder="Calm focus, Rainy melancholy, Battle…" list="moodList"><datalist id="moodList">${['Calm focus', 'Deep work', 'Rainy melancholy', 'Romance', 'Tension', 'Battle', 'Wonder'].map((m) => `<option>${m}</option>`).join('')}</datalist>`;
-    return `<input class="input" name="groupValue" value="" disabled placeholder="—">`;
-  };
-  modal({
-    title: isNew ? 'New playlist' : 'Edit playlist',
-    wide: true,
-    body: `<div class="form-grid">
-      <label class="field span2"><span>Name</span><input class="input" name="name" value="${esc(p.name)}" autofocus></label>
-      <label class="field"><span>Type</span><select class="input" name="type"><option value="study" ${p.type === 'study' ? 'selected' : ''}>Study Focus</option><option value="soundtrack" ${p.type === 'soundtrack' ? 'selected' : ''}>Book Soundtrack</option></select></label>
-      <label class="field"><span>Book</span><select class="input" name="bookId"><option value="">— none —</option>${getState().books.map((x) => `<option value="${x.id}" ${x.id === p.bookId ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>
-      <label class="field"><span>Organise by</span><select class="input" name="groupBy">${['mood', 'character', 'chapter', 'general'].map((g) => `<option ${g === p.groupBy ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-      <label class="field gv"><span>Which one</span>${valueField(p.groupBy, p.bookId)}</label>
-      <label class="field span2"><span>Spotify / YouTube / SoundCloud link (optional — embeds a player)</span><input class="input" name="embedUrl" value="${esc(p.embedUrl)}" placeholder="https://open.spotify.com/playlist/…"></label>
-      <label class="field span2"><span>Description</span><textarea class="input" rows="2" name="description">${esc(p.description)}</textarea></label>
-    </div>`,
-    onOpen: (m) => m.addEventListener('change', (e) => {
-      if (e.target.name === 'groupBy' || e.target.name === 'bookId') {
-        const d = formData(m);
-        m.querySelector('.gv').innerHTML = `<span>Which one</span>${valueField(d.groupBy, d.bookId)}`;
-      }
-    }),
-    actions: [
-      { label: 'Cancel', kind: 'ghost' },
-      {
-        label: isNew ? 'Create playlist' : 'Save', kind: 'primary',
-        onClick: (m) => {
-          const d = formData(m);
-          if (!d.name.trim()) { toast('Name the playlist first.', { kind: 'error' }); return false; }
-          if (d.embedUrl && !toEmbed(d.embedUrl)) toast('That link can’t be embedded, so it will open in a new tab instead.', { kind: 'info' });
-          const next = { ...p, ...d, name: d.name.trim(), bookId: d.type === 'study' ? null : d.bookId || null, groupValue: d.groupValue || '' };
-          if (next.type !== ui.plFilter) ui.plFilter = next.type; // show the side it was saved to
-          update((s) => {
-            const i = s.playlists.findIndex((x) => x.id === p.id);
-            if (i >= 0) s.playlists[i] = next; else s.playlists.push(next);
-          });
-        },
-      },
-    ],
-  });
-}
-
-async function playTrack(plId, trackId) {
-  const p = byId('playlists', plId);
-  const t = p?.tracks.find((x) => x.id === trackId);
-  if (!t) return;
-  if (ui.playing === trackId) { player.pause(); ui.playing = null; return render(); }
-  if (t.hasAudio || isAudioUrl(t.url)) {
-    player.src = t.hasAudio ? await blobURL(`track:${t.id}`) : t.url;
-    player.play().catch(() => toast('This audio could not be played.', { kind: 'error' }));
-    ui.playing = trackId;
-    player.onended = () => { ui.playing = null; isActive() && render(); };
-    return render();
-  }
-  const emb = toEmbed(t.url);
-  if (emb) {
-    modal({ title: t.title, subtitle: t.artist, body: `<div class="embed ${emb.kind} big"><iframe src="${esc(emb.src)}" allow="autoplay; encrypted-media; fullscreen" title="${esc(t.title)}"></iframe></div>` });
-  } else window.open(t.url, '_blank', 'noopener');
-}
-
 /* ---------------- Events ---------------- */
 async function onClick(e) {
   const go = e.target.closest('[data-go]')?.dataset.go;
@@ -475,20 +308,7 @@ async function onClick(e) {
     case 'delChar':
       if (await confirmBox(`Remove ${byId('characters', id)?.name}?`)) update((s) => (s.characters = s.characters.filter((c) => c.id !== id)));
       return;
-    case 'plFilter': ui.plFilter = el.dataset.v; return render();
     case 'delGenre': { const g = el.dataset.v; return update(() => (b.genre = genresOf(b).filter((x) => x !== g).join(', '))); }
-    case 'newPl': return plModal(null, { type: el.dataset.type });
-    case 'editPl': return plModal(byId('playlists', id));
-    case 'delPl':
-      if (await confirmBox(`Delete the playlist “${byId('playlists', id)?.name}”?`)) update((s) => (s.playlists = s.playlists.filter((p) => p.id !== id)));
-      return;
-    case 'playTrack': return playTrack(el.dataset.pl, id);
-    case 'delTrack': {
-      const p = byId('playlists', el.dataset.pl);
-      const t = p.tracks.find((x) => x.id === id);
-      if (t?.hasAudio) delBlob(`track:${id}`);
-      return update(() => (p.tracks = p.tracks.filter((x) => x.id !== id)));
-    }
   }
 }
 
@@ -536,7 +356,6 @@ async function onChange(e) {
   const t = e.target;
   if (t.dataset.f) return update(() => {}); // commit + full refresh (sidebar etc.)
   if (t.matches('.genre-input')) return addGenre(t); // picked from the suggestions or left the box
-  if (t.dataset.a === 'plGroup') { ui.plGroup = t.value; return render(); }
   if (t.dataset.a === 'cover' && t.files[0]) {
     const b = book();
     await putBlob(`cover:${b.id}`, t.files[0]);
@@ -545,20 +364,6 @@ async function onChange(e) {
   }
   if (t.dataset.ch === 'title') update(() => {});
 }
-
-document.addEventListener('submit', async (e) => {
-  const form = e.target.closest('.track-add');
-  if (!form) return;
-  e.preventDefault();
-  const p = byId('playlists', form.dataset.pl);
-  const d = formData(form);
-  const file = form.querySelector('[name=audio]').files[0];
-  const title = d.title.trim() || file?.name.replace(/\.[^.]+$/, '');
-  if (!title) return;
-  const t = { id: uid(), title, artist: d.artist.trim(), url: d.url.trim(), hasAudio: false };
-  if (file) { await putBlob(`track:${t.id}`, file); t.hasAudio = true; }
-  update(() => p.tracks.push(t));
-});
 
 function hydrateCovers() {
   root.querySelectorAll('img[data-cover]').forEach(async (img) => {
