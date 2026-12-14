@@ -38,7 +38,7 @@ body.clean[data-view='desk'] .laptop:not(:hover):not(:focus-within) :is(.lt-tabs
 
 
 /* ---------- views ---------- */
-#views { position: fixed; z-index: 30; inset: calc(var(--hud-h) + 24px) 12px 12px; pointer-events: none; }
+#views { position: fixed; z-index: 30; inset: calc(var(--hud-h) + 24px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
 body:not([data-view='desk']) #views { pointer-events: auto; }
 .view {
   position: absolute; inset: 0; overflow: auto;
@@ -74,7 +74,7 @@ body:not([data-view='desk']) #views { pointer-events: auto; }
 
 /* ---------- timer drawer ---------- */
 .drawer {
-  position: fixed; z-index: 60; top: calc(var(--hud-h) + 24px); right: 12px; bottom: 12px;
+  position: fixed; z-index: 60; top: calc(var(--hud-h) + 24px + env(safe-area-inset-top, 0px)); right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   width: min(380px, calc(100vw - 24px));
   border-radius: var(--r-lg);
   padding: 1.1rem 1.2rem;
@@ -380,7 +380,16 @@ blockquote { margin: 0.2rem 0; padding: 0.3rem 0 0.3rem 0.9rem; border-left: 3px
   .mt-dot { display: none; }
   .hud .icon-btn { width: 32px; height: 32px; }
   .nav-btn { padding: 0.5rem; }
-  .hud { gap: 0.15rem; left: 6px; right: 6px; }
+  .hud { gap: 0.15rem; left: 6px; right: 6px; padding: 0 0.3rem; }
+  .hud-tools [data-act='mode'] { display: none; } /* still in Settings → Appearance */
+  .hud-tools { gap: 0; }
+  .nav { gap: 0.1rem; }
+}
+@media (max-width: 380px) { .nav-btn { padding: 0.4rem 0.3rem; } .hud .icon-btn { width: 28px; } .mini-timer { padding: 0.3rem 0.4rem; font-size: 0.85rem; } }
+/* installed on a phone (full screen): keep the bar below the notch */
+@supports (top: env(safe-area-inset-top)) {
+  .hud { top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); }
+  @media (max-width: 520px) { .hud { left: calc(6px + env(safe-area-inset-left)); right: calc(6px + env(safe-area-inset-right)); } }
 }
 
 .field.inline > span { white-space: nowrap; }

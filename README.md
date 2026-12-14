@@ -32,6 +32,9 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 - **Colours from your picture.** With **Match app colours to the picture** on (the default), the app picks up to five colours from the picture and recolours the menus, panels, cards, text and buttons to match, so a green picture gives a green theme (`js/theme.js`). **Soft / Rich / Vivid** sets how strongly. The swatches show the app colours and the colours found in the picture.
 - **Backups.** *Settings → Export backup* saves everything, including uploaded files, to a single JSON file. *Import* restores it.
 - **Google Calendar & Google Drive** (optional, *Settings → Google Calendar & Drive*). Calendar and Drive connect **separately, so each can use a different Google account** (for example a student account's calendar and a personal account's Drive; *Use another account* switches). *Sync calendar* copies your dates to that Google Calendar (with their reminders, updated on each sync) and shows your Google events in the app's calendar. *Back up to Drive* saves the full backup in the app's private Drive folder, and *Restore from Drive* brings it back. This needs a free Google OAuth Client ID (steps below). Without it, *Download dates as .ics* gives a file that Google Calendar, Apple Calendar or Outlook can import.
+- **Import from Google Calendar, no sign-in** (*Import .ics* on the Calendar page, or in Settings). In Google Calendar on a computer, open ⚙ *Settings → Import & export → Export*; it downloads a `.zip`. Choose that `.zip` (or any `.ics` file) in the app. Events from the last 30 days up to a year ahead are added, with repeating events expanded, Google reminders kept, and exams, deadlines and classes recognised from their titles. Importing again only adds new dates. This works in the desktop file and offline too.
+- **Fonts.** Playfair Display and Amiri (for Arabic) are the main fonts. They are stored in the app (`assets/fonts/`), so they work offline and on the desktop file.
+- **Phone app.** Hosted on `https://`, the app can be added to a phone's home screen and opened full screen like an app. It keeps working offline after the first visit (a service worker saves every file, fonts included).
 
 All data stays in your browser (`localStorage` for data, `IndexedDB` for files). There is no server and no account. Google is only contacted if you connect it.
 
@@ -43,8 +46,8 @@ All data stays in your browser (`localStorage` for data, `IndexedDB` for files).
 
 - Your books, dates and files are saved in that browser, for that file. Keep the file in the same place and open it with the same browser so it finds your data again.
 - It is a separate copy from the one at `http://localhost:5173`: move your data across with *Settings → Export backup* there and *Import backup* in the desktop file.
-- Fonts load from the internet; offline it uses similar built-in fonts.
-- Google Calendar and Drive sign-in only work from a web address (Google doesn't allow it from a file). On the desktop file, use *Download dates as .ics* and *Export backup* instead.
+- Everything works offline, fonts included.
+- Google Calendar and Drive sign-in only work from a web address (Google doesn't allow it from a file). On the desktop file, bring your Google dates in with *Import .ics* (Google Calendar → *Settings → Import & export → Export*), send dates out with *Download dates as .ics*, and use *Export backup* for backups.
 - To rebuild it after changing the code: `npm install` then `npm run build:desktop` (writes `dist-desktop/nurels-nook.html`).
 
 ## Run it locally
@@ -69,7 +72,16 @@ npm install && npm run dev
 
 Then open <http://localhost:5173> (or the URL printed by your server).
 
-`npm run build` creates a static `dist/` folder with Vite, which you can host anywhere (GitHub Pages, Netlify, etc.).
+`npm run build` creates a static `dist/` folder with Vite (with relative paths, so it works in any folder), which you can host anywhere (GitHub Pages, Netlify, etc.). It includes the offline service worker (`sw.js`, made from `pwa/sw.js`) and the home-screen icons and manifest (`public/`).
+
+## Put it on your phone
+
+1. Host the `dist/` folder on any `https://` address (for example GitHub Pages: push `dist/` to a `gh-pages` branch and turn on Pages for it).
+2. Open that address on your phone once while online.
+3. **iPhone (Safari):** Share → *Add to Home Screen*. **Android (Chrome):** ⋮ → *Install app* (or *Add to Home screen*).
+4. Open it from the home screen. It runs full screen and works offline. When you are online it picks up new versions by itself.
+
+The phone keeps its own copy of your data. Move data between devices with *Export backup* / *Import backup*, or *Back up to Drive* / *Restore from Drive*. To use Google sign-in from the phone address, add that address to your Client ID's *Authorized JavaScript origins*.
 
 > **Notifications:** browsers only allow notifications on `https://` or `http://localhost`. Click **Enable reminders** on the Calendar page (or use Settings) and accept the permission prompt. If you decline, reminders still show as in-app banners while the tab is open. Browsers cannot deliver reminders while the tab is closed; doing that would need a push server.
 
@@ -104,10 +116,17 @@ The app asks for two permissions: *see and edit events on your calendars* (to ad
 ```
 sunlit-quill-study/
 ├── index.html          # shell: scene, HUD, view containers, toasts, modals
+├── vite.config.js      # web/phone build (adds the offline service worker)
+├── vite.desktop.config.js # single-file desktop build
+├── pwa/sw.js           # offline service worker template
+├── public/             # manifest + home-screen icons
+├── desktop/nurels-nook.html # ready-made single-file app
 ├── assets/
 │   ├── bg/study-desk.webp # the default painted desk picture
-│   └── desk/           # the cat (sleeping + awake, transparent WebP)
+│   ├── desk/           # the cat (sleeping + awake, transparent WebP)
+│   └── fonts/          # Playfair Display + Amiri (woff2, works offline)
 ├── css/
+│   ├── fonts.css       # @font-face for the bundled fonts
 │   ├── base.css        # design tokens, typography, buttons, forms, cards, modal, toast
 │   ├── scene.css       # desk stage, clock face, cat, steam, laptop UI
 │   ├── panels.css      # HUD, drawer, scratchpad, Studio, editor, Courses, schedule, Calendar, Folders
@@ -135,6 +154,7 @@ sunlit-quill-study/
     ├── reminders.js    # lead-time reminder engine + Notification API / banner fallback
     ├── backup.js       # JSON export/import including IndexedDB files
     ├── google.js       # Google sign-in, Calendar sync, Drive backup, .ics export
+    ├── ics.js          # import .ics / Google Calendar export .zip (no sign-in)
     ├── studio.js       # Book Studio: overview, manuscript, characters, playlists
     ├── editor.js       # manuscript formatting: toolbar, commands, clean paste
     ├── courses.js      # Courses: per-course tasks, exams & deadlines, files (click to open)

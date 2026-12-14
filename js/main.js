@@ -80,3 +80,9 @@ $('#views').addEventListener('click', (e) => { if (e.target.id === 'views') navi
 
 // Ask the browser to keep IndexedDB files (best-effort, silent).
 navigator.storage?.persisted?.().then((p) => { if (!p) navigator.storage.persist?.(); });
+
+// Offline support once the app is built and served from a web address (not from a saved file).
+const servable = location.protocol === 'https:' || (location.hostname === 'localhost' && import.meta.env?.PROD);
+if ('serviceWorker' in navigator && servable) {
+  addEventListener('load', () => navigator.serviceWorker?.register('./sw.js').catch(() => {}));
+}

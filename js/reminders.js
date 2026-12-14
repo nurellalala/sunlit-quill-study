@@ -24,7 +24,7 @@ export function triggerTime(ev, lead) {
 }
 
 /** Key includes date+time so editing an event re-arms its reminders. */
-const logKey = (ev, lead) => `${ev.id}|${ev.date}T${ev.time || ''}|${lead.v}${lead.u}`;
+export const logKey = (ev, lead) => `${ev.id}|${ev.date}T${ev.time || ''}|${lead.v}${lead.u}`;
 
 export async function enableNotifications() {
   if (!notifSupported()) {

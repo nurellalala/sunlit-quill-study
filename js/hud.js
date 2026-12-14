@@ -1,5 +1,6 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
+import { pickAndImport } from './ics.js';
 import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
@@ -321,8 +322,8 @@ async function openSettings() {
             <li>In <em>Credentials → Create credentials → OAuth client ID</em>, pick <em>Web application</em> and add this page’s address under <em>Authorized JavaScript origins</em>: <code>${esc(location.origin)}</code></li>
             <li>Copy the Client ID into the box above, then press <em>Connect</em>.</li>
           </ol></details>
-        <div class="row gap"><button class="btn btn-sm btn-ghost" data-s="ics">${icon('calendar')} Download dates as .ics</button></div>
-        <p class="muted small">No Google set-up? The .ics file imports into Google Calendar, Apple Calendar or Outlook.</p>
+        <div class="row gap"><button class="btn btn-sm btn-ghost" data-s="icsIn">${icon('calendar')} Import from Google Calendar (.ics / .zip)</button><button class="btn btn-sm btn-ghost" data-s="ics">${icon('calendar')} Download dates as .ics</button></div>
+        <p class="muted small">No sign-in needed (works in the desktop file too): in Google Calendar open <em>Settings → Import &amp; export → Export</em>, then import the .zip it downloads here. The .ics download goes the other way, into Google, Apple Calendar or Outlook.</p>
       </section>
       <section class="set-sec">
         <h3>Keyboard</h3>
@@ -393,6 +394,7 @@ async function openSettings() {
           const t = await gRestore();
           toast(`Restored the backup from ${new Date(t).toLocaleString()}.`, { kind: 'success' });
         });
+        if (k === 'icsIn') pickAndImport(toast);
         if (k === 'ics') download(`nurels-nook-dates-${todayStr()}.ics`, icsFile());
       });
       const unsub = subscribe(() => root.isConnected ? paintBg() : unsub?.());

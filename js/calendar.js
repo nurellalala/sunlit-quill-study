@@ -1,6 +1,7 @@
 // Calendar (month/week), Important Date Tracker with countdowns and reminder lead-times,
 // and course tasks on the grid (the course pages themselves are in js/courses.js).
 import { getState, update, subscribe, byId, ensureFolder, folderFor, CATEGORIES, TAGS, LEAD_PRESETS, leadLabel } from './store.js';
+import { pickAndImport } from './ics.js';
 import { googleOn, syncCalendar, isConnected as gConnected, clientId as gClientId } from './google.js';
 import { esc, uid, ymd, parseYmd, addDays, todayStr, countdown, fmtDate, fmtTime } from './util.js';
 import { icon } from './icons.js';
@@ -47,6 +48,7 @@ export function render() {
           <button class="icon-btn" data-a="next" aria-label="Next">${icon('chevR')}</button></div>
         <button class="btn ${notifOn ? 'btn-emerald' : ''}" data-a="notif" title="Browser permission: ${perm}">${icon('bell')} ${notifOn ? (perm === 'granted' ? 'Notifications on' : 'In-app reminders') : 'Enable reminders'}</button>
         <button class="btn" data-a="gsync" title="Copy your dates to Google Calendar and show your Google events here">${icon('calendar')} ${s.googleEvents?.length || gConnected('calendar') ? 'Sync Google' : 'Google Calendar'}</button>
+        <button class="btn" data-a="icsIn" title="Import dates from a Google Calendar export (.ics or .zip), no sign-in needed">${icon('upload')} Import .ics</button>
         <button class="btn btn-primary" data-a="add">${icon('plus')} Add date</button>
       </div>
     </div>
@@ -314,9 +316,10 @@ async function onClick(e) {
     case 'delTask': return update((s) => (s.tasks = s.tasks.filter((t) => t.id !== id)));
     case 'folder': return navigate('vault', id);
     case 'goCourses': return navigate('courses');
+    case 'icsIn': return pickAndImport(toast);
     case 'gsync': {
-      if (!gClientId()) {
-        toast('Connect your Google account once in Settings → Google Calendar & Drive.', { title: 'Google Calendar', actions: [{ label: 'Open settings', onClick: () => document.querySelector('[data-act="settings"]')?.click() }] });
+      if (!gClientId() || location.protocol === 'file:') {
+        toast(location.protocol === 'file:' ? 'Google sign-in doesn’t work in the desktop file. In Google Calendar use Settings → Import & export → Export, then import the .zip here.' : 'Connect your Google account once in Settings → Google Calendar & Drive, or import a Google Calendar export file.', { title: 'Google Calendar', timeout: 9000, actions: [{ label: 'Import file', onClick: () => pickAndImport(toast) }, ...(location.protocol === 'file:' ? [] : [{ label: 'Open settings', onClick: () => document.querySelector('[data-act="settings"]')?.click() }])] });
         return;
       }
       el.disabled = true;
