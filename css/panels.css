@@ -590,3 +590,14 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .g-who strong { display: block; }
 .g-who small { color: var(--on-glass-2); }
 :root[data-mode='light'] .mini-timer { background: rgba(255, 255, 255, 0.7); }
+
+/* Settings → Appearance → Text size */
+.set-sub { margin: 0.9rem 0 0.4rem; font: 600 0.85rem var(--f-sans); color: var(--on-glass-2); }
+.text-sizes { flex-wrap: wrap; }
+.text-sizes button { line-height: 1.2; }
+/* the top bar keeps its normal size whatever the text size, so it always fits */
+.hud > * { zoom: calc(1 / var(--text-scale, 1)); }
+/* let panels shrink on narrow screens and at large text sizes instead of spilling off the side */
+:is(.cal-layout, .cal-side, .vault-layout, .studio-layout, .ms-layout, .overview-grid, .days, .wk-head) > * { min-width: 0; }
+.day { overflow: hidden; }
+@media (max-width: 520px) { .wk-head { letter-spacing: 0.04em; font-size: 0.62rem; } .cal-main { padding-inline: 0.6rem; } }

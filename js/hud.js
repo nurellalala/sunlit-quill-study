@@ -17,6 +17,8 @@ import { swatches } from './theme.js';
 import { bgSource, bgURL, activeTheme, ensureTheme } from './background.js';
 import { exportBackup, importBackup, wipeEverything, storageEstimate } from './backup.js';
 
+const TEXT_SIZES = [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Larger'], [140, 'Largest']];
+
 const NAV = [
   ['desk', 'Desk', 'desk'],
   ['studio', 'Book Studio', 'book'],
@@ -270,6 +272,9 @@ async function openSettings() {
         <h3>Appearance</h3>
         <div class="seg" role="group" aria-label="Light or dark">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match my device']].map(([k, l]) => `<button data-s="mode" data-v="${k}" class="${(s.settings.mode || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <p class="muted small">The sun/moon button in the top bar switches quickly.</p>
+        <h4 class="set-sub">Text size</h4>
+        <div class="seg text-sizes" role="group" aria-label="Text size">${TEXT_SIZES.map(([v, l]) => `<button data-s="textSize" data-v="${v}" class="${(+s.settings.textSize || 100) === v ? 'on' : ''}" style="font-size:${0.7 + (v - 80) / 200}rem">${l}</button>`).join('')}</div>
+        <p class="muted small">Makes all the writing and buttons bigger or smaller. The desk picture stays the same. Each copy (desktop file, phone, browser) keeps its own size.</p>
       </section>
       <section class="set-sec">
         <h3>Background</h3>
@@ -435,6 +440,7 @@ async function openSettings() {
           update((st) => { st.settings.customBg = false; });
         }
         if (k === 'spots') return openSpotEditor();
+        if (k === 'textSize') { const v = +e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.textSize = v)); root.querySelectorAll('[data-s="textSize"]').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
         if (k === 'mode') { const v = e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.mode = v)); root.querySelectorAll('[data-s="mode"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); }
         if (k === 'strength') update((st) => (st.settings.themeStrength = e.target.closest('[data-s]').dataset.v));
         if (k === 'bgRemove') {

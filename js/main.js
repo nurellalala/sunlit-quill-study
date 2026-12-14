@@ -24,6 +24,9 @@ function syncTheme() {
   const st = getState().settings;
   const mode = st.mode === 'light' || st.mode === 'dark' ? st.mode : darkQuery.matches ? 'dark' : 'light';
   document.documentElement.dataset.mode = mode;
+  const size = Math.min(150, Math.max(80, +st.textSize || 100));
+  document.documentElement.style.fontSize = size === 100 ? '' : `${size}%`;
+  document.documentElement.style.setProperty('--text-scale', size / 100);
   const t = activeTheme();
   const key = JSON.stringify(t) + st.themeStrength + mode;
   if (key !== lastTheme) { lastTheme = key; applyTheme(t, st.themeStrength, mode); }
