@@ -10,6 +10,7 @@ import { putBlob, delBlob } from './db.js';
 import { current, navigate } from './router.js';
 import { toEmbed, coverHTML, hydrateCovers } from './embed.js';
 import * as player from './player.js';
+import { mountEmbed } from './embedctl.js';
 
 export { toEmbed };
 let root;
@@ -27,6 +28,7 @@ export function mountMusic(el) {
   // repaint only when the song or play/pause changes (not on every second of progress)
   player.onPlayer((s) => {
     const key = `${s.playlist?.id}|${s.track?.id}|${s.playing}|${!!s.embed}`;
+    if (s.playing && inline?.playing) inline.ctl.pause();
     if (key !== lastPlayKey) { lastPlayKey = key; isActive() && render(); }
   });
 }
@@ -56,7 +58,25 @@ export function render() {
   if (open && ui.openId !== open.id) { ui.openId = open.id; ui.adding = ui.newId === open.id; ui.newId = null; ui.side = open.type; }
   if (!open) ui.openId = null;
   const scrollY = root.scrollTop;
-  root.innerHTML = open ? detail(open) : shelf();
+  const live = root.querySelector('.pl-source');
+  const html = open ? detail(open) : shelf();
+  if (open && live && live.dataset.pl === open.id && live.dataset.src === (toEmbed(open.embedUrl)?.src || '-') && html.includes('class="pl-source')) {
+    // same playlist page: redraw everything around Spotify's list, which stays put (moving it would reload it)
+    const tpl = document.createElement('div');
+    tpl.innerHTML = html;
+    [...root.children].forEach((c) => c !== live && c.remove());
+    let before = true;
+    [...tpl.children].forEach((c) => {
+      if (c.classList.contains('pl-source')) { live.querySelector('.ps-head').replaceWith(c.querySelector('.ps-head')); live.classList.toggle('collapsed', c.classList.contains('collapsed')); before = false; return; }
+      if (before) live.before(c); else root.append(c);
+    });
+  } else {
+    inline?.ctl.destroy();
+    inline = null;
+    root.innerHTML = html;
+  }
+  mountInline();
+  fetchTitles(open);
   hydrateCovers(root);
   root.scrollTop = open && ui.keepScroll !== open.id ? 0 : scrollY;
   ui.keepScroll = open?.id || null;
@@ -154,6 +174,15 @@ function detail(p) {
         </div>
       </div>
     </header>
+    ${emb && !emb.kind.includes('compact') ? `
+    <section class="pl-source card-parchment ${ui.hideSource ? 'collapsed' : ''}" data-pl="${p.id}" data-src="${esc(emb.src)}">
+      <div class="ps-head">
+        <div><strong>${icon('list')} Songs on ${source(p)}</strong>
+        <small>${source(p)}’s own list: tap a song to play it right here. To have the songs in your list below too (with the queue and focus music), use <em>Add songs → Paste from ${source(p) === 'Spotify' ? 'Spotify' : 'a link list'}</em>.</small></div>
+        <button class="btn btn-sm btn-ghost" data-a="psToggle">${ui.hideSource ? `${icon('down')} Show` : `${icon('up')} Hide`}</button>
+      </div>
+      <div class="ps-player"></div>
+    </section>` : ''}
     <section class="pl-tracks card-parchment">
       ${p.tracks.length ? `<ol class="tracklist" data-pl="${p.id}">${p.tracks.map((t, i) => {
         const cur = here && np.track?.id === t.id;
@@ -164,7 +193,7 @@ function detail(p) {
           ${t.hasAudio ? '<span class="badge ghost">file</span>' : t.url ? `<span class="badge ghost">${toEmbed(t.url) ? source({ embedUrl: t.url }) : 'link'}</span>` : '<span class="badge ghost">no audio</span>'}
           <button class="icon-btn xs" data-a="delTrack" data-id="${t.id}" aria-label="Remove ${esc(t.title)}">${icon('x')}</button>
         </li>`;
-      }).join('')}</ol>` : `<p class="empty-note">No songs yet.${emb ? ` This playlist plays from ${source(p)}; you can also add your own songs.` : ''}</p>`}
+      }).join('')}</ol>` : `<p class="empty-note">No songs in your list yet.${emb && !emb.kind.includes('compact') ? ` Paste them from ${source(p)} with <em>Add songs</em>, or upload your own.` : ''}</p>`}
       ${ui.adding ? `
       <form class="track-add" data-pl="${p.id}">
         <input class="input sm" name="title" placeholder="Song title" autofocus>
@@ -173,6 +202,11 @@ function detail(p) {
         <label class="btn btn-sm btn-ghost" title="Upload audio files">${icon('upload')} Upload songs<input type="file" accept="audio/*" name="audio" multiple hidden></label>
         <div class="row gap"><button class="btn btn-sm btn-primary">${icon('plus')} Add</button><button type="button" class="btn btn-sm btn-ghost" data-a="addOff">Done</button></div>
         <p class="muted small">Upload one or more audio files (they’re saved in this browser and work offline), or type a song and paste its link.</p>
+        <details class="paste-import" ${emb?.kind.startsWith('spotify') ? 'open' : ''}><summary>${icon('list')} Paste from Spotify (a whole playlist at once)</summary>
+          <textarea class="input sm" name="paste" rows="3" placeholder="https://open.spotify.com/track/…&#10;https://open.spotify.com/track/…"></textarea>
+          <p class="muted small">In the Spotify app on a computer: open the playlist, click one song, press <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>⌘</kbd>+<kbd>A</kbd> on Mac) to select them all, then <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>⌘</kbd>+<kbd>C</kbd>). Paste here and press <strong>Add songs</strong>. YouTube and SoundCloud links (one per line) work too.</p>
+          <button type="button" class="btn btn-sm btn-primary" data-a="pasteAdd">${icon('plus')} Add songs</button>
+        </details>
       </form>` : `<button class="btn btn-sm add-track-btn" data-a="addOn">${icon('plus')} Add songs</button>`}
     </section>`;
 }
@@ -303,6 +337,8 @@ async function onClick(e) {
       update(() => (p.tracks = p.tracks.filter((x) => x.id !== id)));
       return player.playlistChanged(p.id);
     }
+    case 'psToggle': ui.hideSource = !ui.hideSource; return render();
+    case 'pasteAdd': return pasteSongs(el.closest('.track-add'));
     case 'addOn': ui.adding = true; render(); return root.querySelector('.track-add [name=title]')?.focus();
     case 'addOff': ui.adding = false; return render();
     case 'rmCover': delBlob(`plcover:${id}`); return update(() => (byId('playlists', id).hasCover = false));
@@ -335,6 +371,70 @@ async function addFiles(form, files) {
   update(() => p.tracks.push(...added));
   player.playlistChanged(p.id);
   toast(`Added ${songs(added.length)}.`, { kind: 'success', timeout: 2500 });
+}
+
+/* ---------------- songs pasted from Spotify ---------------- */
+// Spotify copies the selected songs as links (or spotify:track: codes), one per line
+function pasteSongs(form) {
+  const p = byId('playlists', form.dataset.pl);
+  const text = form.querySelector('[name=paste]').value;
+  const seen = new Set(p.tracks.map((t) => t.url));
+  const urls = [];
+  for (const m of text.matchAll(/(?:https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})|(https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s]+|youtu\.be\/[^\s]+|soundcloud\.com\/[^\s]+))/g)) {
+    const url = m[1] ? `https://open.spotify.com/track/${m[1]}` : m[2];
+    if (!seen.has(url)) { seen.add(url); urls.push(url); }
+  }
+  if (!urls.length) { toast(text.trim() ? 'No Spotify song links found in that. Copy the songs in the Spotify app (Ctrl+A, then Ctrl+C) and paste again.' : 'Paste the songs first.', { kind: 'error' }); return; }
+  update(() => p.tracks.push(...urls.map((url, i) => ({ id: uid(), title: `Song ${p.tracks.length + i + 1}`, artist: '', url, hasAudio: false, needsTitle: true }))));
+  player.playlistChanged(p.id);
+  form.querySelector('[name=paste]').value = '';
+  toast(`Added ${songs(urls.length)}. Their names are filled in from ${urls[0].includes('spotify') ? 'Spotify' : 'the links'} while you're online.`, { kind: 'success', timeout: 4000 });
+  fetchTitles(p);
+}
+
+/* song names (and artists where given) from each link's oEmbed, a few at a time */
+const titleBusy = new Set();
+async function fetchTitles(p) {
+  if (!p || !navigator.onLine) return;
+  const todo = p.tracks.filter((t) => t.needsTitle && !titleBusy.has(t.id));
+  if (!todo.length) return;
+  todo.forEach((t) => titleBusy.add(t.id));
+  const got = {};
+  let failed = 0;
+  for (let i = 0; i < todo.length; i += 6) {
+    await Promise.all(todo.slice(i, i + 6).map(async (t) => {
+      const api = t.url.includes('spotify.com') ? `https://open.spotify.com/oembed?url=${encodeURIComponent(t.url)}`
+        : t.url.includes('soundcloud.com') ? `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(t.url)}`
+        : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(t.url)}`;
+      try {
+        const j = await (await fetch(api)).json();
+        if (j.title) got[t.id] = { title: j.title, artist: j.author_name && !/^spotify$/i.test(j.author_name) ? j.author_name : '' };
+      } catch { failed++; }
+    }));
+  }
+  todo.forEach((t) => titleBusy.delete(t.id));
+  if (!Object.keys(got).length) return;
+  update((s) => {
+    const pl = s.playlists.find((x) => x.id === p.id);
+    pl?.tracks.forEach((t) => { const g = got[t.id]; if (g) { t.title = g.title; if (g.artist && !t.artist) t.artist = g.artist; delete t.needsTitle; } });
+  });
+}
+
+/* ---------------- the service's own list on the album page ---------------- */
+let inline = null; // { ctl, playing }
+function mountInline() {
+  const sec = root.querySelector('.pl-source');
+  const box = sec?.querySelector('.ps-player');
+  if (!box || box.childElementCount) return;
+  const emb = toEmbed(byId('playlists', sec.dataset.pl)?.embedUrl);
+  if (!emb) return;
+  const me = { playing: false };
+  me.ctl = mountEmbed(box, emb, {
+    height: Math.round(Math.min(600, Math.max(380, innerHeight * 0.62))),
+    // one thing plays at a time: starting a song here pauses the bar, and the other way round
+    onState: (on) => { me.playing = on; if (on && player.state().playing) player.pause(); },
+  });
+  inline = me;
 }
 
 async function onSubmit(e) {

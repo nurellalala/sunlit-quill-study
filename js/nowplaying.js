@@ -52,6 +52,7 @@ function paint(s) {
       ctl = mountEmbed(emb, s.embed, {
         autoplay: !!s.embed.autoplay, tall: queueOpen,
         onState: player.embedState,
+        onEnded: () => { if (player.state().track) player.next(true); }, // a Spotify/YouTube song in your list ended: next one
         onReady: (c) => { if (ctl === c) player.setEmbedControl(c); },
       });
     }
@@ -111,10 +112,11 @@ const queueBtn = () => `<button class="icon-btn sm np-qbtn" data-np="queue" aria
    which shows its track list. */
 function paintQueue(s) {
   const box = bar.querySelector('.np-queue');
-  const embOpen = queueOpen && !!s.embed;
+  // your own list (uploaded songs or pasted Spotify/YouTube songs) shows here; a whole Spotify list shows tall in its player
+  const list = queueOpen && !!s.track && s.queue.length;
+  const embOpen = queueOpen && !!s.embed && !list;
   ctl?.setTall(embOpen);
   bar.classList.toggle('q-open', queueOpen);
-  const list = queueOpen && !s.embed && s.queue.length;
   box.hidden = !list && !embOpen;
   if (!list) {
     lastQueue = '';

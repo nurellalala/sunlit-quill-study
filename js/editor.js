@@ -4,6 +4,9 @@
 
 const ALLOWED = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'H2', 'H3', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'SPAN', 'HR']);
 const ALIGN = /^(left|right|center|justify|start|end)$/;
+/* text sizes (relative to the page's own size, so they follow the zoom) */
+export const SIZES = [['s', 'Small'], ['n', 'Normal'], ['l', 'Large'], ['xl', 'Larger'], ['xxl', 'Huge']];
+const SIZE_CLASS = /^fs-(s|n|l|xl|xxl)$/;
 
 /** Keep only harmless formatting: allowed tags, `dir`, and text-align. Scripts, links, styles and handlers are dropped. */
 export function sanitize(html) {
@@ -22,7 +25,10 @@ export function sanitize(html) {
       }
       const align = n.style?.textAlign;
       const dir = n.getAttribute('dir');
+      const size = n.tagName === 'SPAN' && SIZE_CLASS.test(n.className) ? n.className : '';
       [...n.attributes].forEach((a) => n.removeAttribute(a.name));
+      if (size) n.className = size;
+      else if (n.tagName === 'SPAN' && !n.attributes.length) return n.replaceWith(...n.childNodes); // a plain span does nothing
       if (align && ALIGN.test(align)) n.style.textAlign = align;
       if (dir === 'rtl' || dir === 'ltr') n.setAttribute('dir', dir);
     });
@@ -41,13 +47,16 @@ export const chapterHtml = (ch) => sanitize(ch.html || textToHtml(ch.text));
 
 /** Plain text of the editor, with blank lines between blocks. */
 export function htmlToText(el) {
-  return (el.innerText || '').replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return (el.innerText || '').replace(/\u200b/g, '').replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 const B = (cmd, label, svg, extra = '') => `<button type="button" class="tb-btn" data-cmd="${cmd}" title="${label}" aria-label="${label}" ${extra}>${svg}</button>`;
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const TOOLBAR = `
 <div class="ms-toolbar" role="toolbar" aria-label="Formatting">
+  <div class="tb-group">
+    <select class="tb-size" aria-label="Text size" title="Text size (select text first)">${SIZES.map(([k, l]) => `<option value="${k}" ${k === 'n' ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  </div>
   <div class="tb-group">
     ${B('bold', 'Bold (Ctrl+B)', '<b>B</b>')}
     ${B('italic', 'Italic (Ctrl+I)', '<i>I</i>')}
@@ -77,6 +86,11 @@ export const TOOLBAR = `
     ${B('undo', 'Undo (Ctrl+Z)', I('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'))}
     ${B('redo', 'Redo (Ctrl+Y)', I('<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'))}
   </div>
+  <div class="tb-group tb-zoom" title="Page zoom: the whole page bigger or smaller to read (your text sizes stay the same)">
+    <button type="button" class="tb-z" data-zoom="-1" aria-label="Zoom out"><span class="tb-txt sm">A−</span></button>
+    <button type="button" class="tb-z tb-zoom-val" data-zoom="0" aria-label="Reset zoom" title="Back to 100%">100%</button>
+    <button type="button" class="tb-z" data-zoom="1" aria-label="Zoom in"><span class="tb-txt">A+</span></button>
+  </div>
 </div>`;
 
 const BLOCKS = 'P,DIV,H2,H3,BLOCKQUOTE,LI';
@@ -97,6 +111,47 @@ function blocksInSelection(page) {
     if (b) out.add(b);
   }
   return [...out];
+}
+
+/** Make the selected text (or what you type next) one of SIZES. */
+export function applySize(page, key, range) {
+  page.focus();
+  const sel = getSelection();
+  if (range) { sel.removeAllRanges(); sel.addRange(range); }
+  if (!sel.rangeCount || !page.contains(sel.anchorNode)) return false;
+  const cls = `fs-${key}`;
+  const tidy = (s) => {
+    s.querySelectorAll('span[class^="fs-"]').forEach((x) => x.replaceWith(...x.childNodes)); // inner sizes give way
+    const par = s.parentElement;
+    if (par?.matches('span[class^="fs-"]') && par.childNodes.length === 1) { par.className = cls; s.replaceWith(...s.childNodes); return par; }
+    return s;
+  };
+  if (sel.isCollapsed) {
+    // nothing selected: start a sized span at the caret for the next words
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = '\u200b';
+    const r = sel.getRangeAt(0);
+    r.insertNode(s);
+    r.setStart(s.firstChild, 1);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return true;
+  }
+  document.execCommand('styleWithCSS', false, false);
+  document.execCommand('fontSize', false, '7'); // the browser wraps the selection in <font size=7> pieces
+  const made = [...page.querySelectorAll('font[size="7"]')].map((f) => {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.append(...f.childNodes);
+    f.replaceWith(s);
+    return tidy(s);
+  });
+  if (made.length) { const r = document.createRange(); r.setStartBefore(made[0]); r.setEndAfter(made[made.length - 1]); sel.removeAllRanges(); sel.addRange(r); }
+  // "Normal" outside any other size is just plain text
+  if (key === 'n') made.forEach((s) => { if (!s.parentElement?.closest('span[class^="fs-"]')) s.replaceWith(...s.childNodes); });
+  return true;
 }
 
 /** Run a toolbar command on the editor page. Returns true if the content changed. */
@@ -145,6 +200,12 @@ export function paintToolbar(bar, page) {
     ltr: dir === 'ltr', rtl: dir === 'rtl',
   };
   bar.querySelectorAll('[data-cmd]').forEach((b) => b.classList.toggle('on', !!state[b.dataset.cmd]));
+  const r0 = sel.getRangeAt(0);
+  const at = r0.startContainer.nodeType === 1 ? r0.startContainer.childNodes[r0.startOffset] || r0.startContainer : r0.startContainer;
+  const node = at?.nodeType === 1 ? at : at?.parentElement;
+  const sized = node?.closest('span[class^="fs-"]');
+  const size = bar.querySelector('.tb-size');
+  if (size && document.activeElement !== size) size.value = sized && page.contains(sized) ? sized.className.slice(3) : 'n';
 }
 
 /** Paste as clean formatting (keeps bold/italic/paragraphs from Word or Docs, drops everything else). */

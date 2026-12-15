@@ -137,7 +137,7 @@ export function resume() {
 export function next(auto = false) {
   if (!st.order.length) return;
   const rep = prefs().repeat;
-  if (auto && rep === 'one') { audio.currentTime = 0; audio.play(); return; }
+  if (auto && rep === 'one') { if (st.embed) loadCurrent(true); else { audio.currentTime = 0; audio.play(); } return; }
   if (st.pos < st.order.length - 1) st.pos++;
   else if (rep === 'all' || !auto) st.pos = 0;
   else { st.playing = false; return emit(); }

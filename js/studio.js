@@ -1,6 +1,6 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor } from './store.js';
-import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste } from './editor.js';
+import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
@@ -45,6 +45,30 @@ export function mountStudio(el) {
     paintToolbar(root.querySelector('.ms-toolbar'), page);
   });
   el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript')) onPaste(e); });
+  // text size menu: remember the selection before the menu takes focus, then size it
+  let sizeRange = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.tb-size')) return;
+    const sel = getSelection();
+    const page = root.querySelector('.manuscript');
+    sizeRange = sel.rangeCount && page?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+  });
+  el.addEventListener('change', (e) => {
+    if (!e.target.matches('.tb-size')) return;
+    const page = root.querySelector('.manuscript');
+    if (applySize(page, e.target.value, sizeRange)) saveManuscript(page);
+    sizeRange = null;
+  });
+  // page zoom (A− 100% A+): a reading size for the page, kept on this device
+  el.addEventListener('mousedown', (e) => { if (e.target.closest('.tb-z')) e.preventDefault(); });
+  el.addEventListener('click', (e) => {
+    const z = e.target.closest('.tb-z');
+    if (!z) return;
+    const cur = getState().settings.editorZoom || 100;
+    const next = +z.dataset.zoom === 0 ? 100 : Math.min(200, Math.max(70, cur + 10 * +z.dataset.zoom));
+    update((s) => (s.settings.editorZoom = next), { silent: true });
+    paintZoom();
+  });
   document.addEventListener('selectionchange', () => {
     if (isActive()) paintToolbar(root.querySelector('.ms-toolbar'), root.querySelector('.manuscript'));
   });
@@ -57,6 +81,12 @@ export function mountStudio(el) {
 }
 
 const isActive = () => current().view === 'studio';
+function paintZoom() {
+  const z = getState().settings.editorZoom || 100;
+  root.querySelector('.manuscript')?.style.setProperty('--ms-zoom', z / 100);
+  const v = root.querySelector('.tb-zoom-val');
+  if (v) v.textContent = `${z}%`;
+}
 const book = () => byId('books', getState().settings.activeBookId) || getState().books[0] || null;
 const tab = () => (TABS.some(([k]) => k === current().sub) ? current().sub : 'overview');
 
@@ -79,6 +109,7 @@ export function render() {
       <section class="studio-main">${!b ? emptyStudio() : tab() === 'manuscript' ? manuscript(b) : tab() === 'characters' ? characters(b) : overview(b)}</section>
     </div>`;
   root.querySelector('.studio-main').scrollTop = scrollY;
+  paintZoom();
   hydrateCovers();
 }
 

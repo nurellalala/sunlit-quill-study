@@ -25,13 +25,13 @@ export const HEIGHTS = { spotifyCompact: 80, spotifyTall: 352, youtube: 200, you
 
 /** Put a player for `emb` ({ kind, src }) into `box`. Returns a controller:
  *  { play, pause, toggle, setTall(bool), destroy, controllable } and reports play/pause through onState(bool). */
-export function mountEmbed(box, emb, { autoplay = false, tall = false, onState = () => {}, onReady = () => {} } = {}) {
+export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 0, onState = () => {}, onReady = () => {}, onEnded = () => {} } = {}) {
   const kind = emb.kind.split(' ')[0];
   const ctl = { controllable: false, kind, play() {}, pause() {}, toggle() {}, setTall() {}, destroy() { box.innerHTML = ''; } };
   const plain = () => {
     if (ctl.dead) return;
     box.innerHTML = `<iframe src="${emb.src}" class="${emb.kind}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="Player"></iframe>`;
-    ctl.setTall = (t) => setHeight(box.querySelector('iframe'), kind, emb, t);
+    ctl.setTall = (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height);
     ctl.setTall(tall);
     onReady(ctl);
   };
@@ -45,17 +45,24 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, onState =
     const m = /\/embed\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(emb.src);
     if (!m) { plain(); return ctl; }
     spotifyApi().then(done((api) => {
-      api.createController(holder, { uri: `spotify:${m[1]}:${m[2]}`, width: '100%', height: tall ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact }, (c) => {
+      api.createController(holder, { uri: `spotify:${m[1]}:${m[2]}`, width: '100%', height: height || (tall ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact) }, (c) => {
         Object.assign(ctl, {
           controllable: true,
           play: () => c.resume ? c.resume() : c.play(),
           pause: () => c.pause(),
           toggle: () => c.togglePlay(),
-          setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t),
+          setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
           destroy: () => { dead(); try { c.destroy(); } catch {} box.innerHTML = ''; },
         });
         c.addListener('ready', () => { if (autoplay) c.play(); onReady(ctl); });
-        c.addListener('playback_update', (e) => onState(!e.data.isPaused));
+        // a song that played to its end (Spotify only says "paused" at the end, so watch the position)
+        let lastPos = 0, ended = false;
+        c.addListener('playback_update', (e) => {
+          const { isPaused, position = 0, duration = 0 } = e.data || {};
+          onState(!isPaused);
+          if (!isPaused) { lastPos = position; ended = false; }
+          else if (!ended && duration > 0 && lastPos >= duration - 2500) { ended = true; lastPos = 0; onEnded(); }
+        });
       });
     })).catch(plain);
     return ctl;
@@ -67,12 +74,12 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, onState =
     const list = u.searchParams.get('list');
     youtubeApi().then(done((YT) => {
       const p = new YT.Player(holder, {
-        width: '100%', height: tall ? HEIGHTS.youtubeTall : HEIGHTS.youtube, host: 'https://www.youtube-nocookie.com',
+        width: '100%', height: height || (tall ? HEIGHTS.youtubeTall : HEIGHTS.youtube), host: 'https://www.youtube-nocookie.com',
         ...(vid && vid !== 'videoseries' ? { videoId: vid } : {}),
         playerVars: { playsinline: 1, ...(list ? { listType: 'playlist', list } : {}) },
         events: {
           onReady: () => { if (autoplay) p.playVideo(); onReady(ctl); },
-          onStateChange: (e) => onState(e.data === 1),
+          onStateChange: (e) => { onState(e.data === 1); if (e.data === 0) onEnded(); },
         },
       });
       Object.assign(ctl, {
@@ -80,7 +87,7 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, onState =
         play: () => p.playVideo?.(),
         pause: () => p.pauseVideo?.(),
         toggle: () => (p.getPlayerState?.() === 1 ? p.pauseVideo() : p.playVideo()),
-        setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t),
+        setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
         destroy: () => { dead(); try { p.destroy(); } catch {} box.innerHTML = ''; },
       });
     })).catch(plain);
@@ -90,24 +97,25 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, onState =
   if (kind === 'soundcloud') {
     box.innerHTML = `<iframe src="${emb.src}" class="${emb.kind}" allow="autoplay" title="Player"></iframe>`;
     const frame = box.querySelector('iframe');
-    setHeight(frame, kind, emb, tall);
+    setHeight(frame, kind, emb, tall, height);
     soundcloudApi().then(done((SC) => {
       const w = SC.Widget(frame);
       w.bind(SC.Widget.Events.READY, () => { if (autoplay) w.play(); onReady(ctl); });
       w.bind(SC.Widget.Events.PLAY, () => onState(true));
       w.bind(SC.Widget.Events.PAUSE, () => onState(false));
-      w.bind(SC.Widget.Events.FINISH, () => onState(false));
-      Object.assign(ctl, { controllable: true, play: () => w.play(), pause: () => w.pause(), toggle: () => w.toggle(), setTall: (t) => setHeight(frame, kind, emb, t), destroy: () => { dead(); box.innerHTML = ''; } });
+      w.bind(SC.Widget.Events.FINISH, () => { onState(false); onEnded(); });
+      Object.assign(ctl, { controllable: true, play: () => w.play(), pause: () => w.pause(), toggle: () => w.toggle(), setTall: (t) => setHeight(frame, kind, emb, t, height), destroy: () => { dead(); box.innerHTML = ''; } });
     })).catch(() => onReady(ctl));
-    ctl.setTall = (t) => setHeight(frame, kind, emb, t);
+    ctl.setTall = (t) => setHeight(frame, kind, emb, t, height);
     return ctl;
   }
   plain();
   return ctl;
 }
 
-function setHeight(frame, kind, emb, tall) {
+function setHeight(frame, kind, emb, tall, fixed = 0) {
   if (!frame) return;
+  if (fixed) { frame.style.height = `${fixed}px`; frame.setAttribute('height', fixed); return; }
   const compactOnly = emb.kind.includes('compact'); // a single Spotify song has no list to show
   const h = kind === 'spotify' ? (tall && !compactOnly ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact)
     : kind === 'youtube' ? (tall ? HEIGHTS.youtubeTall : HEIGHTS.youtube)
