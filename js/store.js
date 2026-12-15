@@ -31,6 +31,7 @@ function defaults() {
       lamp: 'warm', // off | warm | focus
       ambience: false,
       chime: true,
+      sessionGoal: 0, // focus sessions a day; the timer stops when it's reached (0 = no goal)
       autoBreak: true, // a break starts by itself when a focus session or sprint ends
       autoStart: false, // the next focus session starts by itself when a break ends
       notifications: false,

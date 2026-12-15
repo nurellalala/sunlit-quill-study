@@ -44,6 +44,7 @@ export function status() {
     sessions: t.sessions,
     longEvery: s.settings.longEvery,
     today: t.day === todayStr() ? t.todayCount : 0,
+    goal: s.settings.sessionGoal || 0,
     sprint: t.sprint,
     text: fmtClock(remaining),
   };
@@ -118,6 +119,7 @@ function complete(skipped = false) {
   if (!skipped && s.settings.chime) audio.chime();
 
   let next = 'focus';
+  let goalHit = false;
   if (finished === 'focus') {
     update((st) => {
       const tt = st.timer;
@@ -129,7 +131,16 @@ function complete(skipped = false) {
       }
     }, { silent: true });
     next = getState().timer.sessions % s.settings.longEvery === 0 && !skipped ? 'long' : 'short';
-    if (!skipped) toast(`Session ${getState().timer.sessions} complete. Stretch, sip your coffee, rest your eyes.`, { title: 'Focus complete', kind: 'success', timeout: 8000 });
+    // daily session goal reached: stop here, with a long rest on offer
+    const goal = s.settings.sessionGoal || 0;
+    if (!skipped && goal && getState().timer.todayCount === goal) {
+      goalHit = true;
+      next = 'long';
+      toast(`${goal} of ${goal} focus sessions done today. The timer has stopped, so rest properly.`, {
+        title: 'Session goal reached ✦', kind: 'success', timeout: 0,
+        actions: [{ label: 'Start long break', onClick: () => start() }, { label: 'Keep going', onClick: () => { setMode('focus'); start(); } }],
+      });
+    } else if (!skipped) toast(`Session ${getState().timer.sessions} complete. Stretch, sip your coffee, rest your eyes.`, { title: 'Focus complete', kind: 'success', timeout: 8000 });
   } else if (finished === 'sprint') {
     next = 'short';
     if (!skipped) sprintReport({ ...t.sprint });
@@ -144,7 +155,7 @@ function complete(skipped = false) {
     st.timer.running = false;
     st.timer.endAt = null;
     const auto = next === 'focus' ? st.settings.autoStart : st.settings.autoBreak !== false || st.settings.autoStart;
-    if (auto && !skipped) {
+    if (auto && !skipped && !goalHit) {
       st.timer.running = true;
       // count from when the session really ended (the tab may have been closed or asleep)
       const from = t.endAt && t.endAt < Date.now() ? t.endAt : Date.now();

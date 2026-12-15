@@ -98,7 +98,7 @@ function build(w) {
     doc.querySelectorAll('[data-p=mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === st.mode));
     const inCycle = st.sessions % st.longEvery;
     const dots = Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('');
-    const html = `${dots}<span>${st.today} today</span>`;
+    const html = `${dots}<span>${st.goal ? `${st.today} / ${st.goal} today${st.today >= st.goal ? ' ✦' : ''}` : `${st.today} today`}</span>`;
     if (q('.pop-sessions').innerHTML !== html) q('.pop-sessions').innerHTML = html;
     doc.title = `${st.text} · ${st.label}`;
   };

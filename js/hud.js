@@ -183,6 +183,12 @@ function renderDrawer() {
     </div>
     <div class="dr-sessions" aria-label="Session counter"></div>
 
+    <section class="dr-sec"><h3>Session goal</h3>
+      <div class="chip-row">${[0, 2, 4, 6, 8].map((n) => `<button class="chip ${(s.settings.sessionGoal || 0) === n ? 'on' : ''}" data-d="goal" data-n="${n}">${n ? n : 'Off'}</button>`).join('')}
+        <label class="field inline goal-custom"><span>or</span><input class="input sm" type="number" min="1" max="24" name="sessionGoal" value="${[0, 2, 4, 6, 8].includes(s.settings.sessionGoal || 0) ? '' : s.settings.sessionGoal}" placeholder="#" aria-label="Your own number of sessions"></label></div>
+      <p class="muted small">Focus sessions a day. When you reach it the timer stops, even with auto-start on.</p>
+    </section>
+
     <section class="dr-sec"><h3>Intervals</h3>
       <div class="chip-row">${['25/5', '50/10', '90/20', 'custom'].map((p) => `<button class="chip ${s.settings.preset === p ? 'on' : ''}" data-d="preset" data-p="${p}">${p === 'custom' ? 'Custom' : p}</button>`).join('')}</div>
       <div class="grid4 ${s.settings.preset === 'custom' ? '' : 'dim'}">
@@ -226,7 +232,7 @@ function paintDrawer(st) {
   if (tg.textContent.trim() !== want) tg.innerHTML = `${icon(st.running ? 'pause' : 'play')}<span>${want}</span>`;
   const inCycle = st.sessions % st.longEvery;
   drawer.querySelector('.dr-sessions').innerHTML =
-    `${Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('')}<span>${st.today} today · ${st.sessions} total</span>`;
+    `${Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('')}<span>${st.goal ? `${Math.min(st.today, st.goal)} / ${st.goal} today${st.today >= st.goal ? ' ✦' : ''}` : `${st.today} today`} · ${st.sessions} total</span>`;
 }
 
 function onDrawerClick(e) {
@@ -235,6 +241,7 @@ function onDrawerClick(e) {
   const d = b.dataset.d;
   if (d === 'close') return closeDrawer();
   if (d === 'popout') { togglePopout(); return; }
+  if (d === 'goal') { update((s) => (s.settings.sessionGoal = +b.dataset.n), { silent: true }); renderDrawer(); return; }
   if (d === 'toggle') timer.toggle();
   if (d === 'reset') timer.reset();
   if (d === 'skip') timer.skip();
@@ -268,6 +275,7 @@ function onDrawerChange(e) {
     timer.applyPreset('custom', readCustom());
     renderDrawer();
   }
+  if (name === 'sessionGoal') { const n = Math.max(0, Math.min(24, Math.round(+e.target.value || 0))); update((s) => (s.settings.sessionGoal = n), { silent: true }); renderDrawer(); return; }
   if (name === 'chime' || name === 'autoStart' || name === 'autoBreak') update((s) => (s.settings[name] = e.target.checked));
 }
 
