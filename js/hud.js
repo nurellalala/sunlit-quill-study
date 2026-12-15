@@ -9,7 +9,6 @@ import { icon } from './icons.js';
 import { navigate, current, onRoute } from './router.js';
 import * as timer from './timer.js';
 import { togglePopout, canPopout, popoutOpen } from './popout.js';
-import { studyTotals, fmtStudy, openStudyStats } from './studystats.js';
 import * as audio from './audio.js';
 import { modal, toast, confirmBox } from './ui.js';
 import { toggleScratchpad } from './scratchpad.js';
@@ -66,7 +65,8 @@ export function initHud(host) {
 
   timer.onTick((st) => {
     $('.mt-time', host).textContent = st.text;
-    $('.mt-mode', host).textContent = st.label;
+    const subj = st.mode === 'focus' && byId('courses', getState().settings.studyCourse);
+    $('.mt-mode', host).textContent = subj ? `${st.label} · ${subj.code || subj.name}` : st.label;
     host.querySelector('.mini-timer').dataset.mode = st.mode;
     host.querySelector('.mini-timer').classList.toggle('running', st.running);
     const tg = host.querySelector('[data-act=toggle]');
@@ -184,9 +184,9 @@ function renderDrawer() {
     </div>
     <div class="dr-sessions" aria-label="Session counter"></div>
 
-    <section class="dr-sec"><h3>Study time</h3>
-      <div class="dr-study"></div>
-      <button class="btn btn-sm" data-d="stats">${icon('calendar')} See by day &amp; month</button>
+    <section class="dr-sec"><h3>Studying</h3>
+      <div class="chip-row subj-row">${[{ id: '', name: 'General', color: '' }, ...s.courses].map((c) => `<button class="chip subj ${(s.settings.studyCourse || '') === c.id ? 'on' : ''}" data-d="subject" data-id="${c.id}" ${c.color ? `style="--c:${esc(c.color)}"` : ''}><i></i>${esc(c.code || c.name)}</button>`).join('')}</div>
+      <p class="muted small">Focus time is added to this subject. See it by day and month in Courses → Study time.</p>
     </section>
 
     <section class="dr-sec"><h3>Session goal</h3>
@@ -237,10 +237,6 @@ function paintDrawer(st) {
   const want = st.running ? 'Pause' : 'Start';
   if (tg.textContent.trim() !== want) tg.innerHTML = `${icon(st.running ? 'pause' : 'play')}<span>${want}</span>`;
   const inCycle = st.sessions % st.longEvery;
-  const tot = studyTotals();
-  const study = `${[['Today', tot.today], ['This week', tot.week], ['This month', tot.month]].map(([l, v]) => `<div><small>${l}</small><strong>${fmtStudy(v)}</strong></div>`).join('')}`;
-  const sbox = drawer.querySelector('.dr-study');
-  if (sbox && sbox.innerHTML !== study) sbox.innerHTML = study;
   drawer.querySelector('.dr-sessions').innerHTML =
     `${Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('')}<span>${st.goal ? `${Math.min(st.today, st.goal)} / ${st.goal} today${st.today >= st.goal ? ' ✦' : ''}` : `${st.today} today`} · ${st.sessions} total</span>`;
 }
@@ -251,7 +247,7 @@ function onDrawerClick(e) {
   const d = b.dataset.d;
   if (d === 'close') return closeDrawer();
   if (d === 'popout') { togglePopout(); return; }
-  if (d === 'stats') { openStudyStats(); return; }
+  if (d === 'subject') { update((s) => (s.settings.studyCourse = b.dataset.id)); renderDrawer(); return; }
   if (d === 'goal') { update((s) => (s.settings.sessionGoal = +b.dataset.n), { silent: true }); renderDrawer(); return; }
   if (d === 'toggle') timer.toggle();
   if (d === 'reset') timer.reset();

@@ -58,7 +58,8 @@ const studied = (t, s) => {
   return Math.floor((total - left) / 60);
 };
 function logStudy(s, minutes, kind) {
-  if (minutes >= 1) s.studyLog.push({ date: todayStr(), minutes: Math.round(minutes), at: Date.now(), kind });
+  // only focus sessions count as study time (writing sprints don't), tagged with the subject picked in the timer
+  if (kind === 'focus' && minutes >= 1) s.studyLog.push({ date: todayStr(), minutes: Math.round(minutes), at: Date.now(), kind, courseId: s.settings.studyCourse || '' });
 }
 
 export function start() {
@@ -156,7 +157,6 @@ function complete(skipped = false) {
     } else if (!skipped) toast(`Session ${getState().timer.sessions} complete. Stretch, sip your coffee, rest your eyes.`, { title: 'Focus complete', kind: 'success', timeout: 8000 });
   } else if (finished === 'sprint') {
     next = 'short';
-    update((st) => logStudy(st, skipped ? studied(t, st) : duration('sprint', st) / 60, 'sprint'), { silent: true });
     if (!skipped) sprintReport({ ...t.sprint });
   } else if (!skipped) {
     toast('Break’s over — back to the desk.', { title: 'Break complete', kind: 'info', timeout: 7000 });

@@ -1,9 +1,11 @@
-// Study time: how long you studied (focus sessions + writing sprints, from the Pomodoro) per day,
-// week, month and year. Read from state.studyLog: [{ date: 'YYYY-MM-DD', minutes, at, kind }].
+// Study time: how long you studied in focus sessions (from the Pomodoro), per day, month and year,
+// split by subject. Lives in Courses → Study time (#/courses/study).
+// Read from state.studyLog: [{ date: 'YYYY-MM-DD', minutes, at, kind, courseId }]. Writing sprints don't count.
 import { getState } from './store.js';
-import { esc, ymd, parseYmd, addDays, todayStr } from './util.js';
+import { esc, parseYmd, todayStr } from './util.js';
 import { icon } from './icons.js';
-import { modal } from './ui.js';
+
+export const GENERAL = { id: '', name: 'General', color: '#9a8a78' };
 
 /** 95 → "1h 35m", 40 → "40m", 0 → "0m" */
 export function fmtStudy(min) {
@@ -12,78 +14,67 @@ export function fmtStudy(min) {
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 }
 
-const log = () => getState().studyLog || [];
+/** Subjects in a fixed order (your course list, then General), so a colour always means the same course. */
+function subjects() {
+  return [...getState().courses, GENERAL];
+}
+const subjectOf = (id) => (id && getState().courses.find((c) => c.id === id)) || GENERAL;
+
+/** { 'YYYY-MM-DD': { min, n, by: { courseId: min } } }, focus sessions only. */
 function byDay() {
   const d = {};
-  for (const e of log()) { const x = (d[e.date] ||= { min: 0, n: 0 }); x.min += e.minutes || 0; if (e.kind !== 'sprint') x.n++; }
+  for (const e of getState().studyLog || []) {
+    if (e.kind === 'sprint') continue;
+    const x = (d[e.date] ||= { min: 0, n: 0, by: {} });
+    const sid = subjectOf(e.courseId).id;
+    x.min += e.minutes || 0; x.n++;
+    x.by[sid] = (x.by[sid] || 0) + (e.minutes || 0);
+  }
   return d;
 }
-const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
 
-/** Minutes studied today, this week (from Monday) and this month. */
-export function studyTotals() {
-  const days = byDay();
-  const today = todayStr();
-  const wk = ymd(monday(parseYmd(today)));
-  const mo = today.slice(0, 7);
-  let week = 0, month = 0;
-  for (const [d, v] of Object.entries(days)) { if (d >= wk && d <= today) week += v.min; if (d.startsWith(mo)) month += v.min; }
-  return { today: days[today]?.min || 0, week, month, streak: streak(days) };
-}
-function streak(days) {
-  let n = 0, d = parseYmd(todayStr());
-  if (!days[ymd(d)]) d = addDays(d, -1); // today not started yet doesn't break it
-  while (days[ymd(d)]) { n++; d = addDays(d, -1); }
-  return n;
+/** Minutes studied for one course this month (used on the course page). */
+export function courseMonthMinutes(courseId) {
+  const mo = todayStr().slice(0, 7);
+  let m = 0;
+  for (const [k, v] of Object.entries(byDay())) if (k.startsWith(mo)) m += v.by[courseId] || 0;
+  return m;
 }
 
-/* ---------------- the window ---------------- */
+/* ---------------- the page ---------------- */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const ui = { view: 'month', y: 0, m: 0, list: false };
+const ui = { view: 'month', y: 0, m: 0, list: false, init: false };
 
-export function openStudyStats() {
-  const t = parseYmd(todayStr());
-  Object.assign(ui, { view: 'month', y: t.getFullYear(), m: t.getMonth(), list: false });
-  modal({
-    title: 'Study time', subtitle: 'Focus sessions and writing sprints from the Pomodoro', wide: true, className: 'stats-modal',
-    body: '<div class="st-wrap"></div>',
-    actions: [{ label: 'Close', kind: 'primary' }],
-    onOpen: (root) => {
-      const wrap = root.querySelector('.st-wrap');
-      const draw = () => { wrap.innerHTML = page(); };
-      wrap.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-st]');
-        if (!b) return;
-        const a = b.dataset.st;
-        if (a === 'view') ui.view = b.dataset.v;
-        if (a === 'prev' || a === 'next') {
-          const k = a === 'prev' ? -1 : 1;
-          if (ui.view === 'year') ui.y += k;
-          else { ui.m += k; if (ui.m < 0) { ui.m = 11; ui.y--; } if (ui.m > 11) { ui.m = 0; ui.y++; } }
-        }
-        if (a === 'now') { const n = parseYmd(todayStr()); ui.y = n.getFullYear(); ui.m = n.getMonth(); }
-        if (a === 'list') ui.list = !ui.list;
-        draw();
-      });
-      // hover / focus a bar: tooltip
-      const tip = (e) => {
-        const bar = e.target.closest?.('.st-col');
-        const tt = wrap.querySelector('.st-tip');
-        if (!tt) return;
-        if (!bar) { tt.hidden = true; return; }
-        tt.innerHTML = bar.dataset.tip;
-        tt.hidden = false;
-        const box = wrap.querySelector('.st-plot').getBoundingClientRect(), r = bar.getBoundingClientRect();
-        tt.style.left = `${Math.min(box.width - tt.offsetWidth, Math.max(0, r.left - box.left + r.width / 2 - tt.offsetWidth / 2))}px`;
-        const ib = bar.querySelector('i').getBoundingClientRect();
-        tt.style.top = `${Math.max(0, ib.top - box.top - tt.offsetHeight - 8)}px`;
-      };
-      wrap.addEventListener('pointerover', tip);
-      wrap.addEventListener('focusin', tip);
-      wrap.addEventListener('pointerleave', () => { const tt = wrap.querySelector('.st-tip'); if (tt) tt.hidden = true; });
-      draw();
-    },
+/** Clicks and the bar tooltip, delegated on the Courses view root (bound once). */
+export function bindStudy(root, rerender) {
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-st]');
+    if (!b) return;
+    const a = b.dataset.st;
+    if (a === 'view') ui.view = b.dataset.v;
+    if (a === 'prev' || a === 'next') {
+      const k = a === 'prev' ? -1 : 1;
+      if (ui.view === 'year') ui.y += k;
+      else { ui.m += k; if (ui.m < 0) { ui.m = 11; ui.y--; } if (ui.m > 11) { ui.m = 0; ui.y++; } }
+    }
+    if (a === 'now') { const n = parseYmd(todayStr()); ui.y = n.getFullYear(); ui.m = n.getMonth(); }
+    if (a === 'list') ui.list = !ui.list;
+    rerender();
   });
+  const tip = (e) => {
+    const tt = root.querySelector('.st-tip');
+    if (!tt) return;
+    const bar = e.target.closest?.('.st-col');
+    if (!bar) { tt.hidden = true; return; }
+    tt.innerHTML = bar.dataset.tip;
+    tt.hidden = false;
+    const box = root.querySelector('.st-plot').getBoundingClientRect(), r = bar.getBoundingClientRect();
+    tt.style.left = `${Math.min(box.width - tt.offsetWidth, Math.max(0, r.left - box.left + r.width / 2 - tt.offsetWidth / 2))}px`;
+    const ib = bar.querySelector('.st-stack').getBoundingClientRect();
+    tt.style.top = `${Math.max(0, ib.top - box.top - tt.offsetHeight - 8)}px`;
+  };
+  root.addEventListener('pointerover', tip);
+  root.addEventListener('focusin', tip);
 }
 
 function niceMax(maxMin) {
@@ -92,38 +83,48 @@ function niceMax(maxMin) {
   return (steps.find((s) => s >= h) || Math.ceil(h / 100) * 100) * 60;
 }
 
-function page() {
+const addBy = (into, by) => { for (const [k, v] of Object.entries(by)) into[k] = (into[k] || 0) + v; return into; };
+const dot = (c) => `<i class="st-dot" style="background:${esc(c)}"></i>`;
+
+/** One bar's tooltip: the date, the total, then each subject (largest first). */
+function tipHtml(head, min, by, extra = '') {
+  const parts = subjects().filter((s) => by[s.id]).sort((a, b) => by[b.id] - by[a.id]);
+  return `<strong>${esc(head)}</strong><span>${fmtStudy(min)}${extra}</span>${parts.length > 1 || (parts[0] && parts[0] !== GENERAL) ? parts.map((s) => `<span class="st-tip-row">${dot(s.color)}${esc(s.code || s.name)} <b>${fmtStudy(by[s.id])}</b></span>`).join('') : ''}`;
+}
+
+export function studyPage() {
+  if (!ui.init) { const t = parseYmd(todayStr()); Object.assign(ui, { y: t.getFullYear(), m: t.getMonth(), init: true }); }
   const days = byDay();
   const today = todayStr();
-  let cols, tiles, title, rows;
+  let cols, tiles, title;
   if (ui.view === 'month') {
     const n = new Date(ui.y, ui.m + 1, 0).getDate();
-    const key = (d) => `${ui.y}-${String(ui.m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     cols = Array.from({ length: n }, (_, i) => {
-      const k = key(i + 1), v = days[k] || { min: 0, n: 0 };
-      const dt = new Date(ui.y, ui.m, i + 1);
-      return { label: i + 1, show: i === 0 || ((i + 1) % 5 === 0 && n - (i + 1) > 2) || i === n - 1, min: v.min, today: k === today, future: k > today,
-        tip: `<strong>${dt.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</strong><span>${fmtStudy(v.min)}${v.n ? ` · ${v.n} session${v.n === 1 ? '' : 's'}` : ''}</span>` };
+      const k = `${ui.y}-${String(ui.m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+      const v = days[k] || { min: 0, n: 0, by: {} };
+      const head = new Date(ui.y, ui.m, i + 1).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+      return { label: i + 1, head, show: i === 0 || ((i + 1) % 5 === 0 && n - (i + 1) > 2) || i === n - 1, min: v.min, by: v.by, today: k === today, future: k > today,
+        tip: tipHtml(head, v.min, v.by, v.n ? ` · ${v.n} session${v.n === 1 ? '' : 's'}` : '') };
     });
-    const studiedDays = cols.filter((c) => c.min > 0);
-    const total = studiedDays.reduce((a, c) => a + c.min, 0);
-    const best = studiedDays.reduce((a, c) => (c.min > (a?.min || 0) ? c : a), null);
+    const studied = cols.filter((c) => c.min > 0);
+    const total = studied.reduce((a, c) => a + c.min, 0);
+    const best = studied.reduce((a, c) => (c.min > (a?.min || 0) ? c : a), null);
     title = new Date(ui.y, ui.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
     tiles = [
       ['This month', fmtStudy(total)],
-      ['Daily average', studiedDays.length ? fmtStudy(total / studiedDays.length) : '—', 'on days you studied'],
+      ['Daily average', studied.length ? fmtStudy(total / studied.length) : '—', 'on days you studied'],
       ['Best day', best ? fmtStudy(best.min) : '—', best ? new Date(ui.y, ui.m, best.label).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''],
-      ['Study days', `${studiedDays.length}`, `of ${n}`],
+      ['Study days', `${studied.length}`, `of ${n}`],
     ];
-    rows = studiedDays.map((c) => [new Date(ui.y, ui.m, c.label).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), fmtStudy(c.min)]);
   } else {
     const nowKey = today.slice(0, 7);
     cols = MONTHS.map((mn, i) => {
       const pre = `${ui.y}-${String(i + 1).padStart(2, '0')}`;
-      let min = 0, d = 0;
-      for (const [k, v] of Object.entries(days)) if (k.startsWith(pre)) { min += v.min; d++; }
-      return { label: mn, show: true, min, today: pre === nowKey, future: pre > nowKey, days: d,
-        tip: `<strong>${new Date(ui.y, i, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong><span>${fmtStudy(min)}${d ? ` · ${d} study day${d === 1 ? '' : 's'}` : ''}</span>` };
+      let min = 0, d = 0; const by = {};
+      for (const [k, v] of Object.entries(days)) if (k.startsWith(pre)) { min += v.min; d++; addBy(by, v.by); }
+      const head = new Date(ui.y, i, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      return { label: mn, head, show: true, min, by, today: pre === nowKey, future: pre > nowKey, days: d,
+        tip: tipHtml(head, min, by, d ? ` · ${d} study day${d === 1 ? '' : 's'}` : '') };
     });
     const total = cols.reduce((a, c) => a + c.min, 0);
     const active = cols.filter((c) => c.min > 0);
@@ -135,29 +136,35 @@ function page() {
       ['Best month', best ? fmtStudy(best.min) : '—', best ? best.label : ''],
       ['Study days', `${cols.reduce((a, c) => a + c.days, 0)}`, `in ${ui.y}`],
     ];
-    rows = active.map((c) => [c.tip.match(/<strong>(.*?)<\/strong>/)[1], fmtStudy(c.min)]);
   }
+  // subjects studied in this period, in the fixed course order
+  const periodBy = cols.reduce((a, c) => addBy(a, c.by), {});
+  const shown = subjects().filter((s) => periodBy[s.id]);
   const max = niceMax(Math.max(60, ...cols.map((c) => c.min)));
   const grid = [0.25, 0.5, 0.75, 1].map((f) => `<div class="st-grid" style="bottom:${f * 100}%"><span>${fmtStudy(max * f)}</span></div>`).join('');
-  const empty = !cols.some((c) => c.min > 0);
-  const t = studyTotals();
+  const bar = (c) => `<span class="st-stack" style="height:${(c.min / max) * 100}%">${shown.filter((s) => c.by[s.id]).map((s) => `<b style="flex:${c.by[s.id]};background:${esc(s.color)}"></b>`).join('')}</span>`;
+  const rows = cols.filter((c) => c.min > 0);
+  const empty = !rows.length;
   return `
+  <section class="card-parchment study-page">
     <div class="st-top">
       <div class="seg sm" role="tablist">${[['month', 'Month'], ['year', 'Year']].map(([k, l]) => `<button class="${ui.view === k ? 'on' : ''}" data-st="view" data-v="${k}" role="tab" aria-selected="${ui.view === k}">${l}</button>`).join('')}</div>
       <div class="st-nav"><button class="icon-btn sm" data-st="prev" aria-label="Previous">${icon('back')}</button><strong>${esc(title)}</strong><button class="icon-btn sm st-fwd" data-st="next" aria-label="Next">${icon('back')}</button><button class="btn btn-sm btn-ghost" data-st="now">Today</button></div>
     </div>
     <div class="st-tiles">${tiles.map(([l, v, sub]) => `<div class="st-tile"><small>${l}</small><strong>${v}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`).join('')}</div>
+    ${shown.length ? `<ul class="st-legend" aria-label="Subjects">${shown.map((s) => `<li>${dot(s.color)}<span>${esc(s.code || s.name)}</span><b>${fmtStudy(periodBy[s.id])}</b></li>`).join('')}</ul>` : ''}
     ${ui.list ? `
-      <table class="st-table"><thead><tr><th>${ui.view === 'month' ? 'Day' : 'Month'}</th><th>Study time</th></tr></thead>
-      <tbody>${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') || `<tr><td colspan="2" class="muted">No study time yet.</td></tr>`}</tbody></table>` : `
+      <div class="st-table-wrap"><table class="st-table"><thead><tr><th>${ui.view === 'month' ? 'Day' : 'Month'}</th><th>Total</th>${shown.map((s) => `<th>${esc(s.code || s.name)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((c) => `<tr><td>${esc(c.head)}</td><td><strong>${fmtStudy(c.min)}</strong></td>${shown.map((s) => `<td>${c.by[s.id] ? fmtStudy(c.by[s.id]) : '—'}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="2" class="muted">No study time yet.</td></tr>`}</tbody></table></div>` : `
       <div class="st-chart">
         <div class="st-plot">${grid}
-          <div class="st-cols ${ui.view}">${cols.map((c) => `<button class="st-col ${c.today ? 'today' : ''} ${c.future ? 'future' : ''}" data-tip="${esc(c.tip)}" aria-label="${esc(c.tip.replace(/<[^>]+>/g, ' ').trim())}"><i style="height:${(c.min / max) * 100}%"></i></button>`).join('')}</div>
+          <div class="st-cols ${ui.view}">${cols.map((c) => `<button class="st-col ${c.today ? 'today' : ''} ${c.future ? 'future' : ''}" data-tip="${esc(c.tip)}" aria-label="${esc(c.tip.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())}">${bar(c)}</button>`).join('')}</div>
           <div class="st-tip" hidden></div>
-          ${empty ? `<p class="st-empty">No study time ${ui.view === 'month' ? 'this month' : 'this year'} yet. It’s added when a focus session or sprint ends.</p>` : ''}
+          ${empty ? `<p class="st-empty">No study time ${ui.view === 'month' ? 'this month' : 'this year'} yet. Pick a subject under <em>Studying</em> in the timer, then run a focus session.</p>` : ''}
         </div>
         <div class="st-x ${ui.view}">${cols.map((c) => `<span class="${c.today ? 'today' : ''}">${c.show ? c.label : ''}</span>`).join('')}</div>
       </div>`}
-    <div class="st-foot"><span>${icon('timer')} Today ${fmtStudy(t.today)} · this week ${fmtStudy(t.week)}${t.streak > 1 ? ` · ${t.streak}-day streak` : ''}</span>
-      <button class="link-btn" data-st="list">${ui.list ? 'Show as chart' : 'Show as list'}</button></div>`;
+    <div class="st-foot"><span>${icon('timer')} Focus sessions from the Pomodoro, split by the subject you picked under <em>Studying</em> in the timer.</span>
+      <button class="link-btn" data-st="list">${ui.list ? 'Show as chart' : 'Show as list'}</button></div>
+  </section>`;
 }

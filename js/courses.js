@@ -9,6 +9,7 @@ import { eventModal, courseModal } from './calendar.js';
 import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
 import { blobURL, delBlob } from './db.js';
 import { schedulePage, classModal, courseTimes } from './schedule.js';
+import { studyPage, bindStudy, courseMonthMinutes, fmtStudy } from './studystats.js';
 
 let root;
 const TYPE_ICON = { pdf: 'pdf', image: 'image', doc: 'file', note: 'note', link: 'link', media: 'music', other: 'file' };
@@ -34,14 +35,16 @@ export function mountCourses(el) {
     zone.classList.remove('dragging');
     if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
   });
+  bindStudy(el, () => render());
   subscribe(() => current().view === 'courses' && render());
 }
 
 const onSchedule = () => current().sub === 'schedule';
+const onStudy = () => current().sub === 'study';
 
 function selected() {
   const s = getState();
-  if (onSchedule()) return null;
+  if (onSchedule() || onStudy()) return null;
   return byId('courses', current().sub) || s.courses[0] || null;
 }
 
@@ -63,16 +66,17 @@ export function render() {
   const c = selected();
   root.innerHTML = `
     <div class="view-head">
-      <div><p class="eyebrow">Courses</p><h1>${onSchedule() ? 'Class schedule' : c ? esc(c.name) : 'Your courses'}</h1></div>
+      <div><p class="eyebrow">Courses</p><h1>${onSchedule() ? 'Class schedule' : onStudy() ? 'Study time' : c ? esc(c.name) : 'Your courses'}</h1></div>
       <div class="row gap wrap">
         <div class="course-pills" role="tablist" aria-label="Courses">
           <button class="course-pill sched ${onSchedule() ? 'on' : ''}" data-a="pick" data-id="schedule" role="tab" aria-selected="${onSchedule()}">${icon('timer')} Schedule</button>
+          <button class="course-pill sched ${onStudy() ? 'on' : ''}" data-a="pick" data-id="study" role="tab" aria-selected="${onStudy()}">${icon('chart')} Study time</button>
           ${s.courses.map((x) => `<button class="course-pill ${x.id === c?.id ? 'on' : ''}" style="--c:${esc(x.color)}" data-a="pick" data-id="${x.id}" role="tab" aria-selected="${x.id === c?.id}"><i></i>${esc(x.code || x.name)}</button>`).join('')}
         </div>
         <button class="btn btn-primary" data-a="addCourse">${icon('plus')} Course</button>
       </div>
     </div>
-    ${onSchedule() ? schedulePage() : c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
+    ${onSchedule() ? schedulePage() : onStudy() ? studyPage() : c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
   root.querySelectorAll('img[data-thumb]').forEach(async (img) => { const u = await blobURL(`file:${img.dataset.thumb}`); if (u) img.src = u; });
 }
 
@@ -110,6 +114,7 @@ function coursePage(s, c) {
       <div class="ch-stats">
         <div><span class="ch-num">${done}<small>/${tasks.length}</small></span><span class="ch-lbl">tasks done</span><div class="progress"><i style="width:${pct}%"></i></div></div>
         <div><span class="ch-num ch-next">${next ? esc(next.title) : '—'}</span><span class="ch-lbl">${next ? `next date · <span class="countdown sm cd-${ncd.cls}">${ncd.text}</span>` : 'no upcoming dates'}</span></div>
+        <div><span class="ch-num">${fmtStudy(courseMonthMinutes(c.id))}</span><span class="ch-lbl">studied this month · <button class="link-btn" data-a="pick" data-id="study">see more</button></span></div>
         <div><span class="ch-num">${files.length}</span><span class="ch-lbl">file${files.length === 1 ? '' : 's'}</span></div>
       </div>
     </section>
