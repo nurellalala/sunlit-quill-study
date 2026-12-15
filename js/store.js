@@ -31,7 +31,8 @@ function defaults() {
       lamp: 'warm', // off | warm | focus
       ambience: false,
       chime: true,
-      autoStart: false,
+      autoBreak: true, // a break starts by itself when a focus session or sprint ends
+      autoStart: false, // the next focus session starts by itself when a break ends
       notifications: false,
       cleanDesk: true, // desk shows no buttons; the top bar slides in from the top edge
       preset: '25/5',

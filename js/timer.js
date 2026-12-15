@@ -143,9 +143,12 @@ function complete(skipped = false) {
     st.timer.remaining = null;
     st.timer.running = false;
     st.timer.endAt = null;
-    if (st.settings.autoStart && !skipped) {
+    const auto = next === 'focus' ? st.settings.autoStart : st.settings.autoBreak !== false || st.settings.autoStart;
+    if (auto && !skipped) {
       st.timer.running = true;
-      st.timer.endAt = Date.now() + duration(next, st) * 1000;
+      // count from when the session really ended (the tab may have been closed or asleep)
+      const from = t.endAt && t.endAt < Date.now() ? t.endAt : Date.now();
+      st.timer.endAt = from + duration(next, st) * 1000;
     }
   });
   if (!skipped && document.hidden && 'Notification' in window && Notification.permission === 'granted' && s.settings.notifications) {

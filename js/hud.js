@@ -185,7 +185,8 @@ function renderDrawer() {
         <label class="field"><span>Long every</span><input class="input sm" type="number" min="2" max="12" name="longEvery" value="${s.settings.longEvery}"></label>
       </div>
       <label class="switch"><input type="checkbox" name="chime" ${s.settings.chime ? 'checked' : ''}><span></span> Brass chime when a session ends</label>
-      <label class="switch"><input type="checkbox" name="autoStart" ${s.settings.autoStart ? 'checked' : ''}><span></span> Auto-start the next interval</label>
+      <label class="switch"><input type="checkbox" name="autoBreak" ${s.settings.autoBreak !== false ? 'checked' : ''}><span></span> Start the break automatically when focus ends</label>
+      <label class="switch"><input type="checkbox" name="autoStart" ${s.settings.autoStart ? 'checked' : ''}><span></span> Start the next focus session automatically after a break</label>
       <button class="btn btn-sm btn-ghost" data-d="testchime">${icon('bell')} Preview chime</button>
     </section>
 
@@ -259,7 +260,7 @@ function onDrawerChange(e) {
     timer.applyPreset('custom', readCustom());
     renderDrawer();
   }
-  if (name === 'chime' || name === 'autoStart') update((s) => (s.settings[name] = e.target.checked));
+  if (name === 'chime' || name === 'autoStart' || name === 'autoBreak') update((s) => (s.settings[name] = e.target.checked));
 }
 
 /* ---------------- Settings & backup ---------------- */
