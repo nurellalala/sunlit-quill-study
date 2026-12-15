@@ -599,7 +599,7 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .hud > * { zoom: calc(1 / var(--text-scale, 1)); }
 /* let panels shrink on narrow screens and at large text sizes instead of spilling off the side */
 :is(.cal-layout, .cal-side, .vault-layout, .studio-layout, .ms-layout, .overview-grid, .days, .wk-head) > * { min-width: 0; }
-.day { overflow: hidden; }
+.day { overflow: visible; } .day .pills, .day .spans { min-width: 0; }
 @media (max-width: 520px) { .wk-head { letter-spacing: 0.04em; font-size: 0.62rem; } .cal-main { padding-inline: 0.6rem; } }
 
 /* ---------- Playlists section ---------- */
@@ -618,4 +618,50 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 @media (min-width: 521px) and (max-width: 1100px) {
   .nav-btn span { display: none; }
   .nav-btn { padding: 0.55rem 0.7rem; }
+}
+
+/* ---------- events over several days: one connected bar ---------- */
+.spans { display: flex; flex-direction: column; gap: 2px; --bleed: calc(-0.35rem - 3px); }
+.span-gap { display: block; height: calc(0.7rem * 1.25 + 0.24rem); }
+.pill.span {
+  position: relative; z-index: 1; display: block; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 42%, transparent); border-left: 0; border-radius: 0;
+  padding-left: 0.4rem;
+}
+.pill.span.start { border-left: 3px solid var(--c); border-radius: 5px 0 0 5px; }
+.pill.span.end { border-radius: 0 5px 5px 0; }
+.pill.span.start.end { border-radius: 5px; }
+.pill.span.join-l { margin-left: var(--bleed); padding-left: calc(0.4rem - var(--bleed)); }
+.pill.span.join-r { margin-right: var(--bleed); }
+.pill.span:not(.from) { text-overflow: clip; }
+.pill.span:not(.from) .sp-t { visibility: hidden; } /* the title shows once per row */
+.pill.span .sp-n { display: none; }
+.pill.span:hover { filter: brightness(1.08); }
+.day.outside .pill.span { opacity: 0.9; }
+
+.wspans { display: flex; flex-direction: column; gap: 4px; --bleed: calc(-0.35rem - 4px); }
+.wspan-gap { display: block; height: 2.1rem; }
+.wev.span { position: relative; z-index: 1; min-height: 2.1rem; border-left: 0; border-radius: 0; background: color-mix(in srgb, var(--c) 38%, transparent); justify-content: center; }
+.wev.span.start { border-left: 3px solid var(--c); border-radius: 6px 0 0 6px; }
+.wev.span.end { border-radius: 0 6px 6px 0; }
+.wev.span.start.end { border-radius: 6px; }
+.wev.span.join-l { margin-left: var(--bleed); padding-left: calc(0.45rem - var(--bleed)); }
+.wev.span.join-r { margin-right: var(--bleed); }
+.wev.span .sp-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wev.span:not(.from) .sp-t { visibility: hidden; }
+.wev.span .sp-n { opacity: 0.7; font-size: 0.68rem; }
+.wev.span:not(.from) .sp-n { visibility: hidden; }
+
+.agenda-list li.ag-span { border-left: 3px solid var(--c); padding-left: 0.5rem; background: color-mix(in srgb, var(--c) 14%, transparent); border-radius: 0 8px 8px 0; }
+
+@media (max-width: 900px) {
+  /* phones: thin coloured bars that still join across the days */
+  .spans { gap: 2px; margin-top: 2px; }
+  .span-gap { height: 5px; }
+  .pill.span { height: 5px; padding: 0; font-size: 0; border-left-width: 0 !important; }
+  .pill.span.join-l { padding-left: 0; }
+  /* the week view is one column on phones: each day shows the whole title */
+  .wspan-gap { display: none; }
+  .wev.span, .wev.span.join-l, .wev.span.join-r { margin: 0; padding-left: 0.45rem; border-left: 3px solid var(--c); border-radius: 6px; }
+  .wev.span:not(.from) .sp-t, .wev.span:not(.from) .sp-n { visibility: visible; }
 }

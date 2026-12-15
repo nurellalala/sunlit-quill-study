@@ -23,9 +23,43 @@ export function mountCalendar(el) {
 const weekStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+/* Events over several days (an end date after the start) are drawn as one connected bar. */
+const isMulti = (e) => !!e.endDate && e.endDate > e.date;
+const covers = (it, d) => it.date <= d && d <= it.end;
+const MAX_LANES = 3;
+const dayCount = (a, z) => Math.round((parseYmd(z) - parseYmd(a)) / 864e5) + 1;
+export const rangeLabel = (e, opts = { month: 'short', day: 'numeric' }) => (isMulti(e) ? `${fmtDate(e.date, opts)} – ${fmtDate(e.endDate, opts)}` : fmtDate(e.date, opts));
+
+/** Multi-day items (your dates + Google events) touching from..to, each given a lane (row) so bars line up. */
+function spanItems(from, to) {
+  const s = getState();
+  const items = [
+    ...s.events.filter(isMulti).filter((e) => e.date <= to && e.endDate >= from).map((e) => ({ kind: 'ev', id: e.id, title: e.title, date: e.date, end: e.endDate, time: e.time, color: CATEGORIES[e.category]?.color || '#c9a25e', done: e.done, important: e.important })),
+    ...(s.googleEvents || []).filter(isMulti).filter((g) => g.date <= to && g.endDate >= from).map((g) => ({ kind: 'g', id: g.id, title: g.title, date: g.date, end: g.endDate, time: g.time, color: '#4285f4', link: g.link })),
+  ].sort((a, z) => a.date.localeCompare(z.date) || z.end.localeCompare(a.end) || a.title.localeCompare(z.title));
+  const laneEnd = [];
+  for (const it of items) {
+    let l = laneEnd.findIndex((end) => end < it.date);
+    if (l < 0) { l = laneEnd.length; laneEnd.push(''); }
+    laneEnd[l] = it.end;
+    it.lane = l;
+  }
+  return items;
+}
+
+/** One piece of a bar on one day. Rounded where the event starts/ends; joined to the next day otherwise. */
+function spanPiece(it, date, { rowStart, rowEnd, cls = 'pill' }) {
+  const start = date === it.date, end = date === it.end;
+  const from = start || date === rowStart, to = end || date === rowEnd;
+  const n = dayCount(it.date, date), total = dayCount(it.date, it.end);
+  const attrs = it.kind === 'g' ? `data-a="glink" data-href="${esc(it.link)}"` : `data-a="edit" data-id="${it.id}"`;
+  return `<span class="${cls} span ${start ? 'start' : ''} ${end ? 'end' : ''} ${from ? 'from' : 'join-l'} ${to ? 'to' : 'join-r'} ${it.done ? 'done' : ''}" style="--c:${it.color}" ${attrs}
+    title="${esc(it.title)} · ${esc(rangeLabel({ date: it.date, endDate: it.end }))} (day ${n} of ${total})"><span class="sp-t">${it.important ? '◆ ' : ''}${esc(it.title)}</span><small class="sp-n">day ${n}/${total}</small></span>`;
+}
+
 function itemsOn(date) {
   const s = getState();
-  const evs = s.events.filter((e) => e.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  const evs = s.events.filter((e) => e.date === date && !isMulti(e)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const tasks = s.tasks.filter((t) => t.due === date);
   return { evs, tasks, gevs: googleOn(date) };
 }
@@ -64,17 +98,27 @@ export function render() {
     <p class="cal-courses-link small muted">${icon('cap')} Course tasks, exams and files are in <button class="link-btn" data-a="goCourses">Courses</button>.</p>`;
 }
 
-function cell(date, outside) {
+function cell(date, outside, row) {
   const { evs, tasks, gevs } = itemsOn(date);
+  const here = row.items.filter((it) => covers(it, date));
+  const lanes = Array.from({ length: row.lanes }, (_, l) => {
+    const it = here.find((x) => x.lane === l);
+    return it ? spanPiece(it, date, row) : '<span class="span-gap"></span>';
+  }).join('');
+  const hiddenSpans = here.filter((it) => it.lane >= row.lanes).length;
   const all = [
     ...gevs.map((g) => `<span class="pill gev" style="--c:#4285f4">${g.time ? `<b>${fmtTime(g.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(g.title)}</span>`),
     ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${fmtTime(e.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(e.title)}</span>`),
     ...tasks.map((t) => `<span class="pill task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}">☐ ${esc(t.title)}</span>`),
   ];
-  const cls = [date === todayStr() && 'today', date === ui.selected && 'selected', outside && 'outside', all.length && 'has'].filter(Boolean).join(' ');
-  return `<button class="day ${cls}" data-a="day" data-d="${date}" aria-label="${fmtDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${all.length} items">
+  const total = all.length + here.length;
+  const room = Math.max(1, 3 - row.lanes);
+  const extra = Math.max(0, all.length - room) + hiddenSpans;
+  const cls = [date === todayStr() && 'today', date === ui.selected && 'selected', outside && 'outside', total && 'has'].filter(Boolean).join(' ');
+  return `<button class="day ${cls}" data-a="day" data-d="${date}" aria-label="${fmtDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${total} items">
     <span class="dnum">${parseYmd(date).getDate()}</span>
-    <span class="pills">${all.slice(0, 3).join('')}${all.length > 3 ? `<span class="more">+${all.length - 3} more</span>` : ''}</span>
+    ${row.lanes ? `<span class="spans">${lanes}</span>` : ''}
+    <span class="pills">${all.slice(0, room).join('')}${extra ? `<span class="more">+${extra} more</span>` : ''}</span>
     <span class="dots">${evs.slice(0, 5).map((e) => `<i style="background:${CATEGORIES[e.category]?.color}"></i>`).join('')}</span>
   </button>`;
 }
@@ -82,23 +126,35 @@ function cell(date, outside) {
 function month() {
   const first = new Date(ui.cursor.getFullYear(), ui.cursor.getMonth(), 1);
   const start = weekStart(first);
+  const n = ymd(addDays(start, 35)) <= ymd(new Date(first.getFullYear(), first.getMonth() + 1, 0)) ? 42 : 35;
+  const items = spanItems(ymd(start), ymd(addDays(start, n - 1)));
   const days = [];
-  for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i);
-    if (i >= 35 && d.getMonth() !== first.getMonth()) break;
-    days.push(cell(ymd(d), d.getMonth() !== first.getMonth()));
+  for (let w = 0; w < n / 7; w++) {
+    const rowStart = ymd(addDays(start, w * 7)), rowEnd = ymd(addDays(start, w * 7 + 6));
+    const rowItems = items.filter((it) => it.date <= rowEnd && it.end >= rowStart);
+    const row = { items: rowItems, rowStart, rowEnd, lanes: Math.min(MAX_LANES, rowItems.reduce((m, it) => Math.max(m, it.lane + 1), 0)) };
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(start, w * 7 + i);
+      days.push(cell(ymd(d), d.getMonth() !== first.getMonth(), row));
+    }
   }
   return `<div class="month-grid"><div class="wk-head">${WEEKDAYS.map((d) => `<span>${d}</span>`).join('')}</div><div class="days">${days.join('')}</div></div>`;
 }
 
 function week() {
   const start = weekStart(ui.cursor);
+  const rowStart = ymd(start), rowEnd = ymd(addDays(start, 6));
+  const items = spanItems(rowStart, rowEnd);
+  const lanes = items.reduce((m, it) => Math.max(m, it.lane + 1), 0);
   return `<div class="week-grid">${Array.from({ length: 7 }, (_, i) => {
     const d = ymd(addDays(start, i));
     const { evs, tasks, gevs } = itemsOn(d);
+    const here = items.filter((it) => covers(it, d));
+    const spans = Array.from({ length: lanes }, (_, l) => { const it = here.find((x) => x.lane === l); return it ? spanPiece(it, d, { rowStart, rowEnd, cls: 'wev' }) : '<span class="wspan-gap"></span>'; }).join('');
     return `<div class="wcol ${d === todayStr() ? 'today' : ''} ${d === ui.selected ? 'selected' : ''}">
       <button class="wcol-head" data-a="day" data-d="${d}"><span>${WEEKDAYS[i]}</span><strong>${parseYmd(d).getDate()}</strong></button>
       <div class="wcol-body">
+        ${lanes ? `<div class="wspans">${spans}</div>` : ''}
         ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color}" data-a="edit" data-id="${e.id}">
           ${e.time ? `<small>${fmtTime(e.time)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
         ${gevs.map((g) => `<a class="wev gev" style="--c:#4285f4" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTime(g.time)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
@@ -110,10 +166,20 @@ function week() {
 
 function agenda() {
   const { evs, tasks, gevs } = itemsOn(ui.selected);
+  const multi = spanItems(ui.selected, ui.selected);
   return `<section class="card-parchment agenda">
     <div class="row between"><h3>${fmtDate(ui.selected, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>
       <button class="btn btn-sm" data-a="add" data-d="${ui.selected}">${icon('plus')} Add</button></div>
     <ul class="agenda-list">
+      ${multi.map((it) => {
+        const e = it.kind === 'ev' ? byId('events', it.id) : null;
+        const when = `${rangeLabel({ date: it.date, endDate: it.end })} · day ${dayCount(it.date, ui.selected)} of ${dayCount(it.date, it.end)}`;
+        return e ? `<li class="${e.done ? 'done' : ''} ag-span" style="--c:${it.color}">
+          <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
+          <button class="ag-main" data-a="edit" data-id="${e.id}"><strong>${esc(e.title)}</strong><small>${when}${e.time ? ' · from ' + fmtTime(e.time) : ''}</small></button></li>`
+          : `<li class="gev-row ag-span" style="--c:${it.color}"><span class="g-badge" title="From Google Calendar">G</span>
+          <a class="ag-main" href="${esc(it.link)}" target="_blank" rel="noopener"><strong>${esc(it.title)}</strong><small>${when} · Google Calendar</small></a></li>`;
+      }).join('')}
       ${evs.map((e) => `<li class="${e.done ? 'done' : ''}">
         <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
         <button class="ag-main" data-a="edit" data-id="${e.id}">
@@ -126,7 +192,7 @@ function agenda() {
         <div class="ag-main"><strong>${esc(t.title)}</strong><small>Task · ${esc(byId('courses', t.courseId)?.name || '')}</small></div></li>`).join('')}
       ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" title="From Google Calendar">G</span>
         <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTime(g.time) + ' · ' : ''}Google Calendar</small></a></li>`).join('')}
-      ${!evs.length && !tasks.length && !gevs.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
+      ${!evs.length && !tasks.length && !gevs.length && !multi.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
     </ul>
   </section>`;
 }
@@ -136,22 +202,23 @@ function tracker() {
   const today = todayStr();
   let list = s.events.filter((e) => e.important);
   if (ui.tag !== 'All') list = list.filter((e) => e.tag === ui.tag);
-  if (ui.status === 'upcoming') list = list.filter((e) => !e.done && e.date >= today);
-  if (ui.status === 'overdue') list = list.filter((e) => !e.done && e.date < today);
+  const lastDay = (e) => (isMulti(e) ? e.endDate : e.date);
+  if (ui.status === 'upcoming') list = list.filter((e) => !e.done && lastDay(e) >= today);
+  if (ui.status === 'overdue') list = list.filter((e) => !e.done && lastDay(e) < today);
   if (ui.status === 'done') list = list.filter((e) => e.done);
   list.sort((a, b) => (ui.status === 'done' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
-  const overdueN = s.events.filter((e) => e.important && !e.done && e.date < today).length;
+  const overdueN = s.events.filter((e) => e.important && !e.done && lastDay(e) < today).length;
   return `<section class="card-parchment tracker">
     <div class="row between"><h3>Important Date Tracker</h3>${overdueN ? `<span class="badge danger">${overdueN} overdue</span>` : ''}</div>
     <div class="chip-row tight">${['All', ...TAGS].map((t) => `<button class="chip sm ${ui.tag === t ? 'on' : ''}" data-a="tag" data-v="${t}">${t}</button>`).join('')}</div>
     <div class="seg sm">${[['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['done', 'Completed'], ['all', 'All']].map(([k, l]) => `<button class="${ui.status === k ? 'on' : ''}" data-a="status" data-v="${k}">${l}</button>`).join('')}</div>
     <ol class="timeline">${list.map((e) => {
-      const cd = countdown(e.date, e.done);
+      const cd = !e.done && isMulti(e) && e.date <= today && today <= e.endDate ? { text: `Day ${dayCount(e.date, today)} of ${dayCount(e.date, e.endDate)}`, cls: 'today' } : countdown(e.date, e.done);
       return `<li class="${e.done ? 'done' : ''}">
         <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
         <button class="tl-main" data-a="edit" data-id="${e.id}">
           <strong>${esc(e.title)}</strong>
-          <small>${fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</small>
+          <small>${isMulti(e) ? rangeLabel(e, { weekday: 'short', month: 'short', day: 'numeric' }) : fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</small>
           <span class="row gap-xs">${e.tag ? `<span class="badge tag-${e.tag.split(' ')[0].toLowerCase()}">${esc(e.tag)}</span>` : ''}
           ${e.leads?.length ? `<span class="badge ghost" title="${e.leads.map(leadLabel).join(', ')}">${icon('bell')} ${e.leads.length}</span>` : ''}</span>
         </button>
@@ -178,6 +245,7 @@ export function eventModal(ev, preset = {}) {
     body: `<div class="form-grid">
       <label class="field span2"><span>Title</span><input class="input" name="title" value="${esc(ev.title)}" placeholder="e.g. Organic Chemistry final" autofocus></label>
       <label class="field"><span>Date</span><input class="input" type="date" name="date" value="${esc(ev.date)}"></label>
+      <label class="field"><span>Last day (optional, for events over several days)</span><input class="input" type="date" name="endDate" value="${esc(ev.endDate || '')}" min="${esc(ev.date)}"></label>
       <label class="field"><span>Time (optional)</span><input class="input" type="time" name="time" value="${esc(ev.time)}"></label>
       <label class="field"><span>Type</span><select class="input" name="category">${Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${k === ev.category ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
       <label class="field"><span>Course</span><select class="input" name="courseId"><option value="">—</option>${s.courses.map((c) => `<option value="${c.id}" ${c.id === ev.courseId ? 'selected' : ''}>${esc(c.code ? c.code + ' · ' : '')}${esc(c.name)}</option>`).join('')}</select></label>
@@ -213,6 +281,8 @@ export function eventModal(ev, preset = {}) {
       });
       // Picking a tag implies "important"; suggest tag from category.
       r.querySelector('[name=tag]').addEventListener('change', (e) => { if (e.target.value) r.querySelector('[name=important]').checked = true; });
+      // the last day can't be before the first
+      r.querySelector('[name=date]').addEventListener('change', (e) => { const end = r.querySelector('[name=endDate]'); end.min = e.target.value; if (end.value && end.value < e.target.value) end.value = ''; });
       r.querySelector('[name=category]').addEventListener('change', (e) => {
         const map = { exam: 'Exam', submission: 'Course Deadline', milestone: 'Book Milestone', personal: 'Personal' };
         const tagSel = r.querySelector('[name=tag]');
@@ -228,7 +298,8 @@ export function eventModal(ev, preset = {}) {
           const d = formData(r.querySelector('.form-grid'));
           delete d.undefined;
           if (!d.title.trim() || !d.date) { toast('A title and date are needed.', { kind: 'error' }); return false; }
-          const next = { ...ev, title: d.title.trim(), date: d.date, time: d.time, category: d.category, courseId: d.courseId, bookId: d.bookId, important: d.important || !!d.tag, tag: d.tag, notes: d.notes, leads };
+          if (d.endDate && d.endDate < d.date) { toast('The last day can’t be before the first day.', { kind: 'error' }); return false; }
+          const next = { ...ev, title: d.title.trim(), date: d.date, endDate: d.endDate > d.date ? d.endDate : '', time: d.time, category: d.category, courseId: d.courseId, bookId: d.bookId, important: d.important || !!d.tag, tag: d.tag, notes: d.notes, leads };
           update((st) => {
             const i = st.events.findIndex((x) => x.id === ev.id);
             if (i >= 0) st.events[i] = next; else st.events.push(next);
@@ -296,6 +367,7 @@ async function onClick(e) {
       ui.selected = el.dataset.d; return render();
     case 'add': return eventModal(null, { date: el.dataset.d || ui.selected, courseId: el.dataset.course });
     case 'edit': return eventModal(byId('events', id));
+    case 'glink': if (el.dataset.href) window.open(el.dataset.href, '_blank', 'noopener'); return;
     case 'tag': ui.tag = el.dataset.v; return render();
     case 'status': ui.status = el.dataset.v; return render();
     case 'notif': return getState().settings.notifications ? (disableNotifications(), toast('Reminders paused.', { timeout: 2500 })) : enableNotifications();

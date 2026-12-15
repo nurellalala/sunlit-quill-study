@@ -14,6 +14,7 @@ export const onPlayer = (fn) => { listeners.add(fn); return () => listeners.dele
 const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); };
 
 const st = { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' };
+let ctl = null; // remote control for the docked Spotify/YouTube/SoundCloud player (js/embedctl.js)
 const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)(\?|$)/i.test(u || '');
 export const isPlayable = (t) => !!(t && (t.hasAudio || t.url));
 
@@ -24,6 +25,8 @@ export function state() {
   const track = p?.tracks.find((t) => t.id === st.order[st.pos]) || null;
   return { playlist: p || null, track, playing: st.playing, embed: st.embed, shuffle: prefs().shuffle, repeat: prefs().repeat,
     time: audio.currentTime || 0, duration: Number.isFinite(audio.duration) ? audio.duration : 0, startedBy: st.startedBy,
+    queue: p ? st.order.map((id) => p.tracks.find((t) => t.id === id)).filter(Boolean) : [], pos: st.pos,
+    controllable: !!(st.embed && ctl?.controllable),
     hasNext: st.order.length > 1 || prefs().repeat !== 'off' };
 }
 
@@ -56,7 +59,8 @@ export function playLink(plId) {
   const emb = toEmbed(p?.embedUrl);
   if (!emb) { toast('Add a song or a Spotify / YouTube link to play this playlist.', { kind: 'info' }); return; }
   stopAudio();
-  Object.assign(st, { plId: p.id, order: [], pos: 0, playing: true, embed: { ...emb, url: p.embedUrl, title: p.name, plId: p.id } });
+  ctl = null;
+  Object.assign(st, { plId: p.id, order: [], pos: 0, playing: false, embed: { ...emb, url: p.embedUrl, title: p.name, plId: p.id, autoplay: true, n: Date.now() } });
   emit();
 }
 
@@ -74,24 +78,39 @@ async function loadCurrent(autoplay) {
   // a link: embed it if we can, otherwise open it in a new tab
   stopAudio();
   const emb = toEmbed(track.url);
-  if (emb) { st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id }; st.playing = true; }
+  if (emb) { ctl = null; st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id, autoplay: true, n: Date.now() }; st.playing = false; }
   else { window.open(track.url, '_blank', 'noopener'); st.playing = false; }
   emit();
 }
 
 function stopAudio() { audio.pause(); audio.removeAttribute('src'); audio.load(); }
 
+/* the now-playing bar hands over the docked player's remote control, and reports its play/pause */
+export function setEmbedControl(c) { ctl = c; emit(); }
+export function embedState(playing) { if (st.embed && st.playing !== playing) { st.playing = playing; emit(); } }
+
+/** Jump to a song in the queue. */
+export function jumpTo(trackId) {
+  const i = st.order.indexOf(trackId);
+  if (i < 0) return;
+  st.pos = i;
+  loadCurrent(true);
+}
+
 export function toggle() {
-  if (st.embed) return; // the docked player has its own play button
+  if (st.embed) return ctl?.controllable && ctl.toggle();
   if (!st.plId) return;
   if (audio.paused) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
   else { audio.pause(); st.playing = false; emit(); }
 }
 export function pause() {
-  if (st.embed) { closeEmbed(); return; } // stopping a docked player = closing it
+  if (st.embed) { if (ctl?.controllable) ctl.pause(); else closeEmbed(); return; } // no remote control: closing it stops it
   if (!audio.paused) { audio.pause(); st.playing = false; emit(); }
 }
-export function resume() { if (st.plId && !st.embed && audio.paused && audio.src) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {}); }
+export function resume() {
+  if (st.embed) { if (ctl?.controllable) ctl.play(); return; }
+  if (st.plId && audio.paused && audio.src) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
+}
 
 export function next(auto = false) {
   if (!st.order.length) return;
@@ -124,6 +143,7 @@ export function cycleRepeat() {
 }
 
 export function closeEmbed() {
+  ctl = null;
   st.embed = null;
   if (!st.order.length) { st.plId = null; }
   st.playing = !audio.paused;
@@ -131,6 +151,7 @@ export function closeEmbed() {
 }
 export function stop() {
   stopAudio();
+  ctl = null;
   Object.assign(st, { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' });
   emit();
 }

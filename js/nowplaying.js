@@ -1,14 +1,16 @@
 // The now-playing bar at the bottom of every section (and the desk), plus "focus music":
 // a study playlist that starts when a focus session starts and pauses on breaks.
-import { getState, byId } from './store.js';
+import { getState, byId, update } from './store.js';
+import { toast } from './ui.js';
 import { esc, fmtClock } from './util.js';
 import { icon } from './icons.js';
 import { coverHTML, hydrateCovers } from './embed.js';
 import { navigate } from './router.js';
 import { onTick } from './timer.js';
 import * as player from './player.js';
+import { mountEmbed } from './embedctl.js';
 
-let bar, embedSrc = '', lastCover = '';
+let bar, embedKey = '', lastCover = '', ctl = null, queueOpen = false, lastQueue = '';
 
 export function initNowPlaying() {
   bar = document.createElement('div');
@@ -16,7 +18,7 @@ export function initNowPlaying() {
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Now playing');
   bar.hidden = true;
-  bar.innerHTML = `<div class="np-main"></div><div class="np-embed"></div>`;
+  bar.innerHTML = `<div class="np-queue" hidden></div><div class="np-main"></div><div class="np-embed"></div>`;
   document.body.append(bar);
   // let the page make room for the bar (taller when a Spotify / YouTube player is docked)
   new ResizeObserver(() => document.documentElement.style.setProperty('--np-h', `${bar.offsetHeight}px`)).observe(bar);
@@ -31,17 +33,28 @@ function paint(s) {
   const on = !!(s.track || s.embed);
   bar.hidden = !on;
   document.body.classList.toggle('np-on', on);
-  if (!on) { bar.querySelector('.np-embed').innerHTML = ''; embedSrc = ''; return; }
+  if (!on) { ctl?.destroy(); ctl = null; embedKey = ''; queueOpen = false; paintQueue(s); return; }
   const p = s.playlist;
   // docked Spotify / YouTube player: only rebuilt when the link changes, so it keeps playing
   const emb = bar.querySelector('.np-embed');
-  if ((s.embed?.src || '') !== embedSrc) {
-    embedSrc = s.embed?.src || '';
+  const key = s.embed ? `${s.embed.src}|${s.embed.n || ''}` : '';
+  if (key !== embedKey) {
+    embedKey = key;
+    ctl?.destroy();
+    ctl = null;
+    emb.innerHTML = '';
     // YouTube refuses to play inside a page opened as a file (the desktop file), so offer the link instead
     const noYT = s.embed?.kind === 'youtube' && location.protocol === 'file:';
-    emb.innerHTML = !s.embed ? '' : noYT
-      ? `<div class="np-fallback"><span>${icon('alert')} YouTube can’t play inside the desktop file.</span><a class="btn btn-sm btn-primary" href="${esc(s.embed.url || s.embed.src)}" target="_blank" rel="noopener">${icon('open')} Open in YouTube</a></div>`
-      : `<iframe src="${esc(s.embed.src)}" class="${esc(s.embed.kind)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="${esc(s.embed.title)} player"></iframe>`;
+    if (s.embed && noYT) {
+      emb.innerHTML = `<div class="np-fallback"><span>${icon('alert')} YouTube can’t play inside the desktop file.</span><a class="btn btn-sm btn-primary" href="${esc(s.embed.url || s.embed.src)}" target="_blank" rel="noopener">${icon('open')} Open in YouTube</a></div>`;
+    } else if (s.embed) {
+      // the service's own player script lets the bar (and focus music) press play and pause
+      ctl = mountEmbed(emb, s.embed, {
+        autoplay: !!s.embed.autoplay, tall: queueOpen,
+        onState: player.embedState,
+        onReady: (c) => { if (ctl === c) player.setEmbedControl(c); },
+      });
+    }
   }
   bar.classList.toggle('has-embed', !!s.embed);
   const main = bar.querySelector('.np-main');
@@ -50,8 +63,11 @@ function paint(s) {
   if (s.embed) {
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${p ? coverHTML(p, 'xs') : `<span class="pl-cover xs">${icon('music')}</span>`}</button>
-      <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(s.embed.kind === 'youtube' && location.protocol === 'file:' ? 'Opens in your browser' : p?.name && p.name !== s.embed.title ? p.name : 'Press play in the player')}</small></div>
-      <div class="np-ctrl">${s.track ? `<button class="icon-btn sm" data-np="prev" aria-label="Previous">${icon('prev')}</button><button class="icon-btn sm" data-np="next" aria-label="Next">${icon('next')}</button>` : ''}
+      <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(s.embed.kind === 'youtube' && location.protocol === 'file:' ? 'Opens in your browser' : p?.name && p.name !== s.embed.title ? p.name : s.controllable ? SOURCE[s.embed.kind.split(' ')[0]] || 'Playing in the player below' : 'Press play in the player')}</small></div>
+      <div class="np-ctrl">${s.track ? `<button class="icon-btn sm" data-np="prev" aria-label="Previous">${icon('prev')}</button>` : ''}
+        ${s.controllable ? `<button class="icon-btn np-play" data-np="toggle" aria-label="Play or pause">${icon(s.playing ? 'pause' : 'play')}</button>` : ''}
+        ${s.track ? `<button class="icon-btn sm" data-np="next" aria-label="Next">${icon('next')}</button>` : ''}
+        ${queueBtn(s)}
         <button class="icon-btn sm" data-np="close" aria-label="Close player">${icon('x')}</button></div>`;
   } else if (main.dataset.track !== s.track.id || main.dataset.mode !== 'audio' || coverKey !== lastCover) {
     main.innerHTML = `
@@ -64,11 +80,15 @@ function paint(s) {
         <button class="icon-btn np-play" data-np="toggle" aria-label="Play or pause"></button>
         <button class="icon-btn sm" data-np="next" aria-label="Next">${icon('next')}</button>
         <button class="icon-btn sm np-opt np-rep" data-np="repeat" aria-label="Repeat"></button>
+        ${queueBtn(s)}
         <button class="icon-btn sm" data-np="close" aria-label="Stop">${icon('x')}</button>
       </div>`;
     main.dataset.track = s.track.id;
   }
   main.dataset.mode = s.embed ? 'embed' : 'audio';
+  main.querySelector('[data-np="queue"]')?.classList.toggle('on', queueOpen);
+  main.querySelector('[data-np="queue"]')?.setAttribute('aria-expanded', queueOpen);
+  paintQueue(s);
   if (coverKey !== lastCover) { lastCover = coverKey; hydrateCovers(main); }
   if (!s.embed) {
     main.querySelector('.np-play').innerHTML = icon(s.playing ? 'pause' : 'play');
@@ -83,9 +103,50 @@ function paint(s) {
   bar.classList.toggle('playing', s.playing);
 }
 
+const SOURCE = { spotify: 'Spotify', youtube: 'YouTube', soundcloud: 'SoundCloud' };
+const queueBtn = () => `<button class="icon-btn sm np-qbtn" data-np="queue" aria-label="Queue" title="Queue">${icon('list')}</button>`;
+
+/* The queue: your own songs are listed here in play order (tap one to jump to it). A Spotify,
+   YouTube or SoundCloud list lives inside that service's player, so "Queue" opens the player tall,
+   which shows its track list. */
+function paintQueue(s) {
+  const box = bar.querySelector('.np-queue');
+  const embOpen = queueOpen && !!s.embed;
+  ctl?.setTall(embOpen);
+  bar.classList.toggle('q-open', queueOpen);
+  const list = queueOpen && !s.embed && s.queue.length;
+  box.hidden = !list && !embOpen;
+  if (!list) {
+    lastQueue = '';
+    const src = s.embed && (SOURCE[s.embed.kind.split(' ')[0]] || 'the player');
+    const single = s.embed?.kind.includes('compact');
+    box.innerHTML = embOpen ? `<div class="q-head"><strong>Queue</strong><small>${single ? `A single ${src} song has no list` : s.embed.kind.startsWith('youtube') ? 'Tap the list button in the YouTube player to see and pick videos' : `The ${src} list is below: tap any song to play it`}</small></div>` : '';
+    return;
+  }
+  const key = `${s.queue.map((t) => t.id).join()}|${s.pos}|${s.playing}|${s.repeat}`;
+  if (key === lastQueue) return;
+  lastQueue = key;
+  const row = (t, i) => `<li class="${i === s.pos ? 'now' : ''}"><button data-np="jump" data-id="${esc(t.id)}">
+      <span class="q-n">${i === s.pos ? (s.playing ? '<span class="eq"><i></i><i></i><i></i></span>' : icon('pause')) : i + 1}</span>
+      <span class="q-t"><b>${esc(t.title)}</b>${t.artist ? `<small>${esc(t.artist)}</small>` : ''}</span></button></li>`;
+  const after = s.queue.slice(s.pos + 1);
+  const wrap = s.repeat === 'all' ? s.queue.slice(0, s.pos) : [];
+  box.innerHTML = `
+    <div class="q-head"><strong>Queue</strong><small>${s.queue.length} song${s.queue.length === 1 ? '' : 's'}${s.shuffle ? ' · shuffled' : ''}${s.repeat === 'one' ? ' · repeating this song' : ''}</small></div>
+    <ol class="q-list">
+      <li class="q-label">Now playing</li>${row(s.queue[s.pos], s.pos)}
+      ${after.length ? `<li class="q-label">Up next</li>${after.map((t, j) => row(t, s.pos + 1 + j)).join('')}` : ''}
+      ${wrap.length ? `<li class="q-label">${after.length ? 'Then from the top' : 'Up next · from the top'}</li>${wrap.map(row).join('')}` : ''}
+      ${!after.length && !wrap.length && s.queue.length > 1 ? '<li class="q-label">Last song · repeat is off</li>' : ''}
+    </ol>`;
+  box.querySelector('.now')?.scrollIntoView?.({ block: 'nearest' });
+}
+
 function onClick(e) {
   const a = e.target.closest('[data-np]')?.dataset.np;
   if (!a) return;
+  if (a === 'queue') { queueOpen = !queueOpen; lastQueue = ''; paint(player.state()); return; }
+  if (a === 'jump') { player.jumpTo(e.target.closest('[data-id]').dataset.id); return; }
   if (a === 'toggle') player.toggle();
   if (a === 'next') player.next();
   if (a === 'prev') player.prev();
@@ -103,6 +164,17 @@ function onSeek(e) {
 }
 
 /* ---------------- focus music ---------------- */
+// first focus session with no focus music chosen: say once where to choose it (if there's music to choose)
+function hintOnce() {
+  const s = getState();
+  if (s.settings.focusMusicHinted || !s.playlists.some((p) => p.type === 'study')) return;
+  update((x) => (x.settings.focusMusicHinted = true), { silent: true });
+  toast('Pick a study playlist to start by itself with every focus session.', {
+    title: 'Focus music is off', timeout: 9000,
+    actions: [{ label: 'Choose', onClick: () => navigate('music') }],
+  });
+}
+
 function initFocusMusic() {
   let was = null;
   onTick((t) => {
@@ -112,10 +184,11 @@ function initFocusMusic() {
     was = focusing;
     const fm = getState().settings.focusMusic || {};
     const p = byId('playlists', fm.plId);
-    if (!p) return;
+    if (!p) { if (focusing) hintOnce(); return; }
     const now = player.state();
     if (focusing) {
-      if (now.playlist?.id === p.id && now.track && !now.embed) { if (!now.playing) player.resume(); }
+      // already on this playlist (paused by a break): carry on where it stopped
+      if (now.playlist?.id === p.id && (now.track || now.embed) && (now.controllable || !now.embed)) { if (!now.playing) player.resume(); }
       else if (!now.playing || now.startedBy === 'focus') player.playPlaylist(p.id, null, { by: 'focus' });
     } else if (fm.pauseOnBreak !== false && now.startedBy === 'focus' && now.playlist?.id === p.id) {
       player.pause();

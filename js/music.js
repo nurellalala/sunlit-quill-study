@@ -238,6 +238,11 @@ function plModal(p) {
           if (file) putBlob(`plcover:${p.id}`, file).then(() => { next.hasCover = true; save(); });
           else save();
           if (isNew) { ui.newId = p.id; navigate('music', p.id); }
+          // the first study playlist becomes the focus music, so it starts with the Pomodoro
+          if (isNew && next.type === 'study' && !getState().settings.focusMusic?.plId) {
+            update((s) => (s.settings.focusMusic = { pauseOnBreak: true, ...s.settings.focusMusic, plId: next.id }));
+            toast(`“${next.name}” will play when a focus session starts. Change it under Focus music.`, { kind: 'success', timeout: 6000 });
+          }
         },
       },
     ],

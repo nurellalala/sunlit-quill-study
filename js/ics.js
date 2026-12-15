@@ -4,7 +4,7 @@
 // Events from 30 days ago up to a year ahead are added; repeating events are expanded in
 // that window. Importing the same file again skips dates that are already there.
 import { getState, update } from './store.js';
-import { uid, ymd, addDays } from './util.js';
+import { uid, ymd, addDays, parseYmd } from './util.js';
 import { triggerTime, logKey } from './reminders.js';
 
 const WINDOW_BACK = 30, WINDOW_AHEAD = 365, MAX_PER_SERIES = 300;
@@ -23,12 +23,13 @@ export async function importCalendarFiles(fileList) {
   let skipped = 0;
   for (const text of texts) {
     for (const ev of parseICS(text)) {
+      const span = spanDays(ev);
       for (const occ of occurrences(ev, from, to)) {
         const key = `${ev.uid}|${occ.date}`;
         if (have.has(key)) { skipped++; continue; }
         have.add(key);
         add.push({
-          id: uid(), title: ev.summary || '(no title)', date: occ.date, time: occ.time,
+          id: uid(), title: ev.summary || '(no title)', date: occ.date, time: occ.time, endDate: span ? ymd(addDays(parseYmd(occ.date), span)) : '',
           category: guessCategory(ev.summary), important: guessCategory(ev.summary) === 'exam', tag: guessCategory(ev.summary) === 'exam' ? 'Exam' : '',
           courseId: '', bookId: '', notes: [ev.description, ev.location && `Where: ${ev.location}`].filter(Boolean).join('\n').slice(0, 2000),
           done: false, leads: ev.leads.length ? ev.leads : [{ v: 1, u: 'd' }], icsKey: key,
@@ -109,6 +110,14 @@ function leadFrom(v) {
 
 const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const DAYS = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+
+/** How many days after its first day an event ends (0 = a one-day event). All-day DTEND is the day after. */
+function spanDays(ev) {
+  if (!ev.end) return 0;
+  const first = ymd(ev.start.date);
+  const last = ev.end.allDay ? ymd(addDays(ev.end.date, -1)) : ymd(new Date(ev.end.date.getTime() - 1));
+  return last > first ? Math.round((parseYmd(last) - parseYmd(first)) / 864e5) : 0;
+}
 
 /** The dates an event happens on between from and to (YYYY-MM-DD), repeats included. */
 function occurrences(ev, from, to) {

@@ -106,14 +106,15 @@ function toGoogle(ev) {
     extendedProperties: { private: { nookId: ev.id } },
     reminders: { useDefault: false, overrides: (ev.leads || []).slice(0, 5).map((l) => ({ method: 'popup', minutes: Math.min(40320, leadMinutes(l)) })) },
   };
+  const last = ev.endDate > ev.date ? ev.endDate : ev.date;
   if (ev.time) {
     const start = new Date(`${ev.date}T${ev.time}`);
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    const end = new Date(new Date(`${last}T${ev.time}`).getTime() + 60 * 60 * 1000);
     body.start = { dateTime: start.toISOString(), timeZone: tz() };
     body.end = { dateTime: end.toISOString(), timeZone: tz() };
   } else {
     body.start = { date: ev.date };
-    body.end = { date: ymd(addDays(parseYmd(ev.date), 1)) };
+    body.end = { date: ymd(addDays(parseYmd(last), 1)) };
   }
   return body;
 }
@@ -151,9 +152,13 @@ async function pullEvents() {
     .filter((g) => g.status !== 'cancelled' && !g.extendedProperties?.private?.nookId) // skip the app's own dates
     .map((g) => {
       const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
+      const date = dt ? ymd(dt) : g.start?.date;
+      // last day it covers (Google's all-day end date is the day after; a timed end at midnight belongs to the day before)
+      const last = g.end?.dateTime ? ymd(new Date(new Date(g.end.dateTime).getTime() - 1)) : g.end?.date ? ymd(addDays(parseYmd(g.end.date), -1)) : '';
       return {
         id: g.id, title: g.summary || '(no title)', link: g.htmlLink || '',
-        date: dt ? ymd(dt) : g.start?.date, time: dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : '',
+        date, time: dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : '',
+        endDate: last > date ? last : '',
       };
     })
     .filter((g) => g.date);
@@ -167,8 +172,8 @@ export async function syncCalendar() {
   toast(`Sent ${sent} date${sent === 1 ? '' : 's'} to ${accountOf('calendar') || 'Google Calendar'} and brought in ${got} Google event${got === 1 ? '' : 's'}.`, { title: 'Calendar synced', kind: 'success' });
 }
 
-/** Google events on a day (for js/calendar.js). */
-export const googleOn = (date) => (getState().googleEvents || []).filter((g) => g.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+/** Google events on a day (one-day ones; events over several days are drawn as bars, see spansOn). */
+export const googleOn = (date) => (getState().googleEvents || []).filter((g) => g.date === date && !(g.endDate > g.date)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 
 /* ---------------- Drive backup ---------------- */
 
@@ -208,12 +213,13 @@ export function icsFile() {
   for (const ev of getState().events) {
     const d = ev.date.replace(/-/g, '');
     lines.push('BEGIN:VEVENT', `UID:${ev.id}@nurels-nook`, `DTSTAMP:${stamp}`, `SUMMARY:${esc(ev.title)}`);
+    const last = ev.endDate > ev.date ? ev.endDate : ev.date;
     if (ev.time) {
       const t = ev.time.replace(':', '') + '00';
-      const end = new Date(new Date(`${ev.date}T${ev.time}`).getTime() + 3600000);
+      const end = new Date(new Date(`${last}T${ev.time}`).getTime() + 3600000);
       lines.push(`DTSTART:${d}T${t}`, `DTEND:${ymd(end).replace(/-/g, '')}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`);
     } else {
-      lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${ymd(addDays(parseYmd(ev.date), 1)).replace(/-/g, '')}`);
+      lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${ymd(addDays(parseYmd(last), 1)).replace(/-/g, '')}`);
     }
     if (ev.notes) lines.push(`DESCRIPTION:${esc(ev.notes)}`);
     for (const l of (ev.leads || []).slice(0, 5)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(ev.title)}`, `TRIGGER:-PT${leadMinutes(l)}M`, 'END:VALARM');
