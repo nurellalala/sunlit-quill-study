@@ -1,7 +1,7 @@
 // Courses: one page per course with its tasks, upcoming dates (exams, deadlines) and files.
 // Route: #/courses/<courseId>. Files live in the course's folder (see js/vault.js); click one to open it.
 import { getState, update, subscribe, byId, folderFor, ensureFolder } from './store.js';
-import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtBytes, ymd } from './util.js';
+import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtTimeRange, fmtBytes, ymd } from './util.js';
 import { icon } from './icons.js';
 import { toast, confirmBox, formData } from './ui.js';
 import { navigate, current } from './router.js';
@@ -94,7 +94,7 @@ function coursePage(s, c) {
     return `<li class="${e.done ? 'done' : ''}">
       <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
       <button class="cd-main" data-a="editEv" data-id="${e.id}"><strong>${esc(e.title)}</strong>
-        <small>${fmtDate(e.date)}${e.time ? ' · ' + fmtTime(e.time) : ''}${e.tag ? ' · ' + esc(e.tag) : ''}</small></button>
+        <small>${fmtDate(e.date)}${e.time ? ' · ' + fmtTimeRange(e.time, e.endTime) : ''}${e.tag ? ' · ' + esc(e.tag) : ''}</small></button>
       <span class="countdown sm cd-${cd.cls}">${cd.text}</span></li>`;
   };
 

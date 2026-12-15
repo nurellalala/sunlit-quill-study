@@ -1,7 +1,7 @@
 // The open laptop on the desk: a quick-view portal into the manuscript, a course folder, or the calendar.
 import { getState, update, subscribe, activeBook, bookWords, byId, folderFor } from './store.js';
 import { classesOn, classLabel, classColor } from './schedule.js';
-import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime, wordCount } from './util.js';
+import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime, fmtTimeRange, wordCount } from './util.js';
 import { navigate } from './router.js';
 import * as timer from './timer.js';
 
@@ -114,7 +114,7 @@ function calendarView(s) {
     <div class="lt-cal">
       <div class="lt-meta"><span class="lt-pill">Today</span></div>
       <p class="lt-title">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      <ul class="lt-list">${classes.map((c) => `<li><span><i class="lt-dot" style="--pill:${esc(classColor(c))}"></i>${fmtTime(c.start)} · ${esc(classLabel(c))}${c.room ? ` <small>${esc(c.room)}</small>` : ''}</span></li>`).join('')}${todays.map((e) => `<li><span>${e.time ? fmtTime(e.time) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || (classes.length ? '' : '<li class="lt-empty">Nothing scheduled today</li>')}</ul>
+      <ul class="lt-list">${classes.map((c) => `<li><span><i class="lt-dot" style="--pill:${esc(classColor(c))}"></i>${fmtTime(c.start)} · ${esc(classLabel(c))}${c.room ? ` <small>${esc(c.room)}</small>` : ''}</span></li>`).join('')}${todays.map((e) => `<li><span>${e.time ? fmtTimeRange(e.time, e.endTime) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || (classes.length ? '' : '<li class="lt-empty">Nothing scheduled today</li>')}</ul>
       <div class="lt-sub">Important dates</div>
       <ul class="lt-list">${upcoming.map((e) => {
         const cd = countdown(e.date);

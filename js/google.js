@@ -109,7 +109,8 @@ function toGoogle(ev) {
   const last = ev.endDate > ev.date ? ev.endDate : ev.date;
   if (ev.time) {
     const start = new Date(`${ev.date}T${ev.time}`);
-    const end = new Date(new Date(`${last}T${ev.time}`).getTime() + 60 * 60 * 1000);
+    // the end time if one is set (on the last day), otherwise an hour
+    const end = ev.endTime ? new Date(`${last}T${ev.endTime}`) : new Date(new Date(`${last}T${ev.time}`).getTime() + 60 * 60 * 1000);
     body.start = { dateTime: start.toISOString(), timeZone: tz() };
     body.end = { dateTime: end.toISOString(), timeZone: tz() };
   } else {
@@ -157,7 +158,8 @@ async function pullEvents() {
       const last = g.end?.dateTime ? ymd(new Date(new Date(g.end.dateTime).getTime() - 1)) : g.end?.date ? ymd(addDays(parseYmd(g.end.date), -1)) : '';
       return {
         id: g.id, title: g.summary || '(no title)', link: g.htmlLink || '',
-        date, time: dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : '',
+        date, time: dt ? hhmm(dt) : '',
+        endTime: dt && g.end?.dateTime ? hhmm(new Date(g.end.dateTime)) : '',
         endDate: last > date ? last : '',
       };
     })
@@ -165,6 +167,8 @@ async function pullEvents() {
   update((s) => { s.googleEvents = events; s.settings.google = { ...(s.settings.google || {}), lastSync: Date.now() }; });
   return events.length;
 }
+
+const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 export async function syncCalendar() {
   const sent = await pushEvents();
@@ -216,7 +220,7 @@ export function icsFile() {
     const last = ev.endDate > ev.date ? ev.endDate : ev.date;
     if (ev.time) {
       const t = ev.time.replace(':', '') + '00';
-      const end = new Date(new Date(`${last}T${ev.time}`).getTime() + 3600000);
+      const end = ev.endTime ? new Date(`${last}T${ev.endTime}`) : new Date(new Date(`${last}T${ev.time}`).getTime() + 3600000);
       lines.push(`DTSTART:${d}T${t}`, `DTEND:${ymd(end).replace(/-/g, '')}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`);
     } else {
       lines.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${ymd(addDays(parseYmd(last), 1)).replace(/-/g, '')}`);

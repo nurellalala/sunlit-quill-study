@@ -3,7 +3,10 @@
 import { getState, update, subscribe, byId, ensureFolder, folderFor, CATEGORIES, TAGS, LEAD_PRESETS, leadLabel } from './store.js';
 import { pickAndImport } from './ics.js';
 import { googleOn, syncCalendar, isConnected as gConnected, clientId as gClientId } from './google.js';
-import { esc, uid, ymd, parseYmd, addDays, todayStr, countdown, fmtDate, fmtTime } from './util.js';
+import { esc, uid, ymd, parseYmd, addDays, todayStr, countdown, fmtDate, fmtTime, fmtTimeRange } from './util.js';
+// short time for the small month pills: 8:00a–10:00a style where the clock uses AM/PM
+const tShort = (t) => fmtTime(t).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase());
+const tSpan = (x) => (x.time ? (x.endTime && x.endTime !== x.time ? `${tShort(x.time)}–${tShort(x.endTime)}` : tShort(x.time)) : '');
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
 import { navigate, current } from './router.js';
@@ -107,8 +110,8 @@ function cell(date, outside, row) {
   }).join('');
   const hiddenSpans = here.filter((it) => it.lane >= row.lanes).length;
   const all = [
-    ...gevs.map((g) => `<span class="pill gev" style="--c:#4285f4">${g.time ? `<b>${fmtTime(g.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(g.title)}</span>`),
-    ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${fmtTime(e.time).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLowerCase())}</b> ` : ''}${esc(e.title)}</span>`),
+    ...gevs.map((g) => `<span class="pill gev" style="--c:#4285f4">${g.time ? `<b>${tSpan(g)}</b> ` : ''}${esc(g.title)}</span>`),
+    ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${tSpan(e)}</b> ` : ''}${esc(e.title)}</span>`),
     ...tasks.map((t) => `<span class="pill task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}">☐ ${esc(t.title)}</span>`),
   ];
   const total = all.length + here.length;
@@ -156,8 +159,8 @@ function week() {
       <div class="wcol-body">
         ${lanes ? `<div class="wspans">${spans}</div>` : ''}
         ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color}" data-a="edit" data-id="${e.id}">
-          ${e.time ? `<small>${fmtTime(e.time)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
-        ${gevs.map((g) => `<a class="wev gev" style="--c:#4285f4" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTime(g.time)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
+          ${e.time ? `<small>${fmtTimeRange(e.time, e.endTime)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
+        ${gevs.map((g) => `<a class="wev gev" style="--c:#4285f4" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTimeRange(g.time, g.endTime)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
         ${tasks.map((t) => `<div class="wev task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}"><span>☐ ${esc(t.title)}</span></div>`).join('')}
         <button class="wadd" data-a="add" data-d="${d}" aria-label="Add on ${fmtDate(d)}">${icon('plus')}</button>
       </div></div>`;
@@ -176,7 +179,7 @@ function agenda() {
         const when = `${rangeLabel({ date: it.date, endDate: it.end })} · day ${dayCount(it.date, ui.selected)} of ${dayCount(it.date, it.end)}`;
         return e ? `<li class="${e.done ? 'done' : ''} ag-span" style="--c:${it.color}">
           <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
-          <button class="ag-main" data-a="edit" data-id="${e.id}"><strong>${esc(e.title)}</strong><small>${when}${e.time ? ' · from ' + fmtTime(e.time) : ''}</small></button></li>`
+          <button class="ag-main" data-a="edit" data-id="${e.id}"><strong>${esc(e.title)}</strong><small>${when}${e.time ? ' · ' + fmtTimeRange(e.time, e.endTime) : ''}</small></button></li>`
           : `<li class="gev-row ag-span" style="--c:${it.color}"><span class="g-badge" title="From Google Calendar">G</span>
           <a class="ag-main" href="${esc(it.link)}" target="_blank" rel="noopener"><strong>${esc(it.title)}</strong><small>${when} · Google Calendar</small></a></li>`;
       }).join('')}
@@ -184,14 +187,14 @@ function agenda() {
         <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
         <button class="ag-main" data-a="edit" data-id="${e.id}">
           <strong>${esc(e.title)}</strong>
-          <small>${e.time ? fmtTime(e.time) + ' · ' : ''}<span class="cat-dot" style="--c:${CATEGORIES[e.category]?.color}"></span>${CATEGORIES[e.category]?.label || ''}${e.courseId ? ' · ' + esc(byId('courses', e.courseId)?.code || '') : ''}</small>
+          <small>${e.time ? fmtTimeRange(e.time, e.endTime) + ' · ' : ''}<span class="cat-dot" style="--c:${CATEGORIES[e.category]?.color}"></span>${CATEGORIES[e.category]?.label || ''}${e.courseId ? ' · ' + esc(byId('courses', e.courseId)?.code || '') : ''}</small>
         </button>
         ${e.leads?.length ? `<span class="bell" title="${e.leads.map(leadLabel).join(', ')}">${icon('bell')}${e.leads.length}</span>` : ''}
       </li>`).join('')}
       ${tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-a="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''}><span></span></label>
         <div class="ag-main"><strong>${esc(t.title)}</strong><small>Task · ${esc(byId('courses', t.courseId)?.name || '')}</small></div></li>`).join('')}
       ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" title="From Google Calendar">G</span>
-        <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTime(g.time) + ' · ' : ''}Google Calendar</small></a></li>`).join('')}
+        <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTimeRange(g.time, g.endTime) + ' · ' : ''}Google Calendar</small></a></li>`).join('')}
       ${!evs.length && !tasks.length && !gevs.length && !multi.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
     </ul>
   </section>`;
@@ -218,7 +221,7 @@ function tracker() {
         <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
         <button class="tl-main" data-a="edit" data-id="${e.id}">
           <strong>${esc(e.title)}</strong>
-          <small>${isMulti(e) ? rangeLabel(e, { weekday: 'short', month: 'short', day: 'numeric' }) : fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}${e.time ? ' · ' + fmtTime(e.time) : ''}</small>
+          <small>${isMulti(e) ? rangeLabel(e, { weekday: 'short', month: 'short', day: 'numeric' }) : fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}${e.time ? ' · ' + fmtTimeRange(e.time, e.endTime) : ''}</small>
           <span class="row gap-xs">${e.tag ? `<span class="badge tag-${e.tag.split(' ')[0].toLowerCase()}">${esc(e.tag)}</span>` : ''}
           ${e.leads?.length ? `<span class="badge ghost" title="${e.leads.map(leadLabel).join(', ')}">${icon('bell')} ${e.leads.length}</span>` : ''}</span>
         </button>
@@ -246,7 +249,11 @@ export function eventModal(ev, preset = {}) {
       <label class="field span2"><span>Title</span><input class="input" name="title" value="${esc(ev.title)}" placeholder="e.g. Organic Chemistry final" autofocus></label>
       <label class="field"><span>Date</span><input class="input" type="date" name="date" value="${esc(ev.date)}"></label>
       <label class="field"><span>Last day (optional, for events over several days)</span><input class="input" type="date" name="endDate" value="${esc(ev.endDate || '')}" min="${esc(ev.date)}"></label>
-      <label class="field"><span>Time (optional)</span><input class="input" type="time" name="time" value="${esc(ev.time)}"></label>
+      <div class="field"><span>Time (optional)</span><div class="time-range">
+        <input class="input" type="time" name="time" value="${esc(ev.time)}" aria-label="Start time">
+        <span>to</span>
+        <input class="input" type="time" name="endTime" value="${esc(ev.endTime || '')}" aria-label="End time (optional)" title="End time (optional)">
+      </div></div>
       <label class="field"><span>Type</span><select class="input" name="category">${Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${k === ev.category ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
       <label class="field"><span>Course</span><select class="input" name="courseId"><option value="">—</option>${s.courses.map((c) => `<option value="${c.id}" ${c.id === ev.courseId ? 'selected' : ''}>${esc(c.code ? c.code + ' · ' : '')}${esc(c.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Book</span><select class="input" name="bookId"><option value="">—</option>${s.books.map((b) => `<option value="${b.id}" ${b.id === ev.bookId ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select></label>
@@ -282,6 +289,11 @@ export function eventModal(ev, preset = {}) {
       // Picking a tag implies "important"; suggest tag from category.
       r.querySelector('[name=tag]').addEventListener('change', (e) => { if (e.target.value) r.querySelector('[name=important]').checked = true; });
       // the last day can't be before the first
+      // a new start time: an end time that is now earlier than it is cleared
+      r.querySelector('[name=time]').addEventListener('change', (e) => {
+        const end = r.querySelector('[name=endTime]');
+        if (end.value && e.target.value && end.value <= e.target.value) end.value = '';
+      });
       r.querySelector('[name=date]').addEventListener('change', (e) => { const end = r.querySelector('[name=endDate]'); end.min = e.target.value; if (end.value && end.value < e.target.value) end.value = ''; });
       r.querySelector('[name=category]').addEventListener('change', (e) => {
         const map = { exam: 'Exam', submission: 'Course Deadline', milestone: 'Book Milestone', personal: 'Personal' };
@@ -299,7 +311,9 @@ export function eventModal(ev, preset = {}) {
           delete d.undefined;
           if (!d.title.trim() || !d.date) { toast('A title and date are needed.', { kind: 'error' }); return false; }
           if (d.endDate && d.endDate < d.date) { toast('The last day can’t be before the first day.', { kind: 'error' }); return false; }
-          const next = { ...ev, title: d.title.trim(), date: d.date, endDate: d.endDate > d.date ? d.endDate : '', time: d.time, category: d.category, courseId: d.courseId, bookId: d.bookId, important: d.important || !!d.tag, tag: d.tag, notes: d.notes, leads };
+          if (d.endTime && !d.time) { toast('Add a start time too (or clear the end time).', { kind: 'error' }); return false; }
+          if (d.time && d.endTime && d.endTime <= d.time && !(d.endDate > d.date)) { toast('The end time should be after the start time.', { kind: 'error' }); return false; }
+          const next = { ...ev, title: d.title.trim(), date: d.date, endDate: d.endDate > d.date ? d.endDate : '', time: d.time, endTime: d.time ? d.endTime || '' : '', category: d.category, courseId: d.courseId, bookId: d.bookId, important: d.important || !!d.tag, tag: d.tag, notes: d.notes, leads };
           update((st) => {
             const i = st.events.findIndex((x) => x.id === ev.id);
             if (i >= 0) st.events[i] = next; else st.events.push(next);

@@ -406,3 +406,7 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 .file-preview .preview-img { cursor: zoom-in; }
 .modal.is-full .preview-img { cursor: zoom-out; }
 .modal.is-full .modal-body:has(.preview-img) { background: #14100d; border-radius: 10px; }
+/* start – end time in the date editor */
+.time-range { display: flex; align-items: center; gap: 0.5rem; }
+.time-range .input { flex: 1; min-width: 0; }
+.time-range > span { flex: none; font-size: 0.85rem; opacity: 0.75; }

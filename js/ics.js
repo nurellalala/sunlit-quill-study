@@ -29,7 +29,7 @@ export async function importCalendarFiles(fileList) {
         if (have.has(key)) { skipped++; continue; }
         have.add(key);
         add.push({
-          id: uid(), title: ev.summary || '(no title)', date: occ.date, time: occ.time, endDate: span ? ymd(addDays(parseYmd(occ.date), span)) : '',
+          id: uid(), title: ev.summary || '(no title)', date: occ.date, time: occ.time, endTime: occ.endTime || '', endDate: span ? ymd(addDays(parseYmd(occ.date), span)) : '',
           category: guessCategory(ev.summary), important: guessCategory(ev.summary) === 'exam', tag: guessCategory(ev.summary) === 'exam' ? 'Exam' : '',
           courseId: '', bookId: '', notes: [ev.description, ev.location && `Where: ${ev.location}`].filter(Boolean).join('\n').slice(0, 2000),
           done: false, leads: ev.leads.length ? ev.leads : [{ v: 1, u: 'd' }], icsKey: key,
@@ -123,7 +123,8 @@ function spanDays(ev) {
 function occurrences(ev, from, to) {
   const start = ev.start.date;
   const time = ev.start.allDay ? '' : hm(start);
-  const one = (d) => ({ date: ymd(d), time });
+  const endTime = ev.start.allDay || !ev.end || ev.end.allDay ? '' : hm(ev.end.date);
+  const one = (d) => ({ date: ymd(d), time, endTime: endTime !== time ? endTime : '' });
   const r = ev.rrule;
   if (!r) { const d = ymd(start); return d >= from && d <= to ? [one(start)] : []; }
   const interval = Math.max(1, +(r.INTERVAL || 1));

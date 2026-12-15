@@ -37,6 +37,9 @@ export const fmtTime = (t) => {
   return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 };
 
+/** "8:00 – 10:00" (or just "8:00" when there's no end time). */
+export const fmtTimeRange = (t, end) => (!t ? '' : end && end !== t ? `${fmtTime(t)} – ${fmtTime(end)}` : fmtTime(t));
+
 export function countdown(dateStr, done = false) {
   if (done) return { text: 'Done', cls: 'done' };
   const n = daysUntil(dateStr);

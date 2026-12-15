@@ -1,7 +1,7 @@
 // Reminder engine: checks every event's lead times and fires a browser notification
 // (or an in-app banner fallback). Each trigger is logged so it only fires once.
 import { getState, update, leadLabel, byId } from './store.js';
-import { parseYmd, fmtDate, fmtTime, esc, todayStr } from './util.js';
+import { parseYmd, fmtDate, fmtTime, fmtTimeRange, esc, todayStr } from './util.js';
 import { toast } from './ui.js';
 import { navigate } from './router.js';
 
@@ -48,7 +48,7 @@ export function disableNotifications() {
 }
 
 function deliver(ev, lead) {
-  const when = `${fmtDate(ev.date, { weekday: 'short', month: 'short', day: 'numeric' })}${ev.time ? ' at ' + fmtTime(ev.time) : ''}`;
+  const when = `${fmtDate(ev.date, { weekday: 'short', month: 'short', day: 'numeric' })}${ev.time ? ' at ' + fmtTimeRange(ev.time, ev.endTime) : ''}`;
   const course = ev.courseId ? byId('courses', ev.courseId) : null;
   const title = `Reminder: ${ev.title}`;
   const body = `${when}${course ? ' · ' + course.name : ''} (${leadLabel(lead).toLowerCase()})`;
