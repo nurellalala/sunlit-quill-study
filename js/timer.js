@@ -50,6 +50,17 @@ export function status() {
   };
 }
 
+/* study time: every focus session and writing sprint, also when it's stopped early (a minute or more) */
+const studied = (t, s) => {
+  if (t.mode !== 'focus' && t.mode !== 'sprint') return 0;
+  const total = duration(t.mode, s);
+  const left = t.running ? Math.max(0, (t.endAt - Date.now()) / 1000) : t.remaining ?? total;
+  return Math.floor((total - left) / 60);
+};
+function logStudy(s, minutes, kind) {
+  if (minutes >= 1) s.studyLog.push({ date: todayStr(), minutes: Math.round(minutes), at: Date.now(), kind });
+}
+
 export function start() {
   audio.click();
   update((s) => {
@@ -74,6 +85,7 @@ export const toggle = () => (getState().timer.running ? pause() : start());
 
 export function reset() {
   update((s) => {
+    logStudy(s, studied(s.timer, s), s.timer.mode);
     s.timer.running = false;
     s.timer.endAt = null;
     s.timer.remaining = null;
@@ -82,6 +94,7 @@ export function reset() {
 
 export function setMode(mode) {
   update((s) => {
+    if (mode !== s.timer.mode) logStudy(s, studied(s.timer, s), s.timer.mode);
     s.timer.mode = mode;
     s.timer.running = false;
     s.timer.endAt = null;
@@ -127,8 +140,8 @@ function complete(skipped = false) {
         tt.sessions += 1;
         if (tt.day !== todayStr()) { tt.day = todayStr(); tt.todayCount = 0; }
         tt.todayCount += 1;
-        st.studyLog.push({ date: todayStr(), minutes: st.settings.focusMin, at: Date.now() });
-      }
+        logStudy(st, duration('focus', st) / 60, 'focus');
+      } else logStudy(st, studied(t, st), 'focus'); // skipped partway: the minutes studied still count
     }, { silent: true });
     next = getState().timer.sessions % s.settings.longEvery === 0 && !skipped ? 'long' : 'short';
     // daily session goal reached: stop here, with a long rest on offer
@@ -143,6 +156,7 @@ function complete(skipped = false) {
     } else if (!skipped) toast(`Session ${getState().timer.sessions} complete. Stretch, sip your coffee, rest your eyes.`, { title: 'Focus complete', kind: 'success', timeout: 8000 });
   } else if (finished === 'sprint') {
     next = 'short';
+    update((st) => logStudy(st, skipped ? studied(t, st) : duration('sprint', st) / 60, 'sprint'), { silent: true });
     if (!skipped) sprintReport({ ...t.sprint });
   } else if (!skipped) {
     toast('Break’s over — back to the desk.', { title: 'Break complete', kind: 'info', timeout: 7000 });

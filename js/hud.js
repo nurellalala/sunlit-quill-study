@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { navigate, current, onRoute } from './router.js';
 import * as timer from './timer.js';
 import { togglePopout, canPopout, popoutOpen } from './popout.js';
+import { studyTotals, fmtStudy, openStudyStats } from './studystats.js';
 import * as audio from './audio.js';
 import { modal, toast, confirmBox } from './ui.js';
 import { toggleScratchpad } from './scratchpad.js';
@@ -183,6 +184,11 @@ function renderDrawer() {
     </div>
     <div class="dr-sessions" aria-label="Session counter"></div>
 
+    <section class="dr-sec"><h3>Study time</h3>
+      <div class="dr-study"></div>
+      <button class="btn btn-sm" data-d="stats">${icon('calendar')} See by day &amp; month</button>
+    </section>
+
     <section class="dr-sec"><h3>Session goal</h3>
       <div class="chip-row">${[0, 2, 4, 6, 8].map((n) => `<button class="chip ${(s.settings.sessionGoal || 0) === n ? 'on' : ''}" data-d="goal" data-n="${n}">${n ? n : 'Off'}</button>`).join('')}
         <label class="field inline goal-custom"><span>or</span><input class="input sm" type="number" min="1" max="24" name="sessionGoal" value="${[0, 2, 4, 6, 8].includes(s.settings.sessionGoal || 0) ? '' : s.settings.sessionGoal}" placeholder="#" aria-label="Your own number of sessions"></label></div>
@@ -231,6 +237,10 @@ function paintDrawer(st) {
   const want = st.running ? 'Pause' : 'Start';
   if (tg.textContent.trim() !== want) tg.innerHTML = `${icon(st.running ? 'pause' : 'play')}<span>${want}</span>`;
   const inCycle = st.sessions % st.longEvery;
+  const tot = studyTotals();
+  const study = `${[['Today', tot.today], ['This week', tot.week], ['This month', tot.month]].map(([l, v]) => `<div><small>${l}</small><strong>${fmtStudy(v)}</strong></div>`).join('')}`;
+  const sbox = drawer.querySelector('.dr-study');
+  if (sbox && sbox.innerHTML !== study) sbox.innerHTML = study;
   drawer.querySelector('.dr-sessions').innerHTML =
     `${Array.from({ length: st.longEvery }, (_, i) => `<i class="${i < inCycle ? 'done' : ''}"></i>`).join('')}<span>${st.goal ? `${Math.min(st.today, st.goal)} / ${st.goal} today${st.today >= st.goal ? ' ✦' : ''}` : `${st.today} today`} · ${st.sessions} total</span>`;
 }
@@ -241,6 +251,7 @@ function onDrawerClick(e) {
   const d = b.dataset.d;
   if (d === 'close') return closeDrawer();
   if (d === 'popout') { togglePopout(); return; }
+  if (d === 'stats') { openStudyStats(); return; }
   if (d === 'goal') { update((s) => (s.settings.sessionGoal = +b.dataset.n), { silent: true }); renderDrawer(); return; }
   if (d === 'toggle') timer.toggle();
   if (d === 'reset') timer.reset();
