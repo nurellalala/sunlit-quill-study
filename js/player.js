@@ -15,6 +15,24 @@ const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); };
 
 const st = { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' };
 let ctl = null; // remote control for the docked Spotify/YouTube/SoundCloud player (js/embedctl.js)
+/* Where you were in each playlist (song and second), kept across breaks, closing the bar and reopening
+   the app, so focus music carries on instead of starting again from song 1. */
+const SPOT_KEY = 'sunlit-quill-study:resume';
+const spots = () => { try { return JSON.parse(localStorage.getItem(SPOT_KEY)) || {}; } catch { return {}; } };
+function saveSpot() {
+  const id = st.order[st.pos];
+  if (!st.plId || !id || st.embed) return;
+  const all = spots();
+  all[st.plId] = { trackId: id, time: Math.floor(audio.currentTime || 0) };
+  try { localStorage.setItem(SPOT_KEY, JSON.stringify(all)); } catch {}
+}
+/** The song and second to carry on from in a playlist, if it still exists. */
+export function resumePoint(plId) {
+  const s = spots()[plId];
+  const p = byId('playlists', plId);
+  return s && p?.tracks.some((t) => t.id === s.trackId && isPlayable(t)) ? s : null;
+}
+let seekTo = 0;
 const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)(\?|$)/i.test(u || '');
 export const isPlayable = (t) => !!(t && (t.hasAudio || t.url));
 
@@ -41,7 +59,7 @@ function buildOrder(p, firstId) {
 
 /** Play a playlist from the start, or from one track. Playlists that are only a Spotify/YouTube
  *  link (no tracks) open that link in the docked player. */
-export async function playPlaylist(plId, trackId = null, { by = 'user' } = {}) {
+export async function playPlaylist(plId, trackId = null, { by = 'user', at = 0 } = {}) {
   const p = byId('playlists', plId);
   if (!p) return;
   st.startedBy = by;
@@ -50,6 +68,7 @@ export async function playPlaylist(plId, trackId = null, { by = 'user' } = {}) {
   st.plId = p.id;
   st.order = order;
   st.pos = trackId ? Math.max(0, order.indexOf(trackId)) : 0;
+  seekTo = trackId ? at : 0;
   await loadCurrent(true);
 }
 
@@ -70,6 +89,7 @@ async function loadCurrent(autoplay) {
   if (track.hasAudio || isAudioUrl(track.url)) {
     st.embed = null;
     audio.src = track.hasAudio ? await blobURL(`track:${track.id}`) : track.url;
+    if (seekTo) { const t = seekTo; seekTo = 0; audio.addEventListener('loadedmetadata', () => { if (t < audio.duration - 1) audio.currentTime = t; }, { once: true }); }
     if (autoplay) {
       try { await audio.play(); st.playing = true; } catch { st.playing = false; toast('This song could not be played.', { kind: 'error' }); }
     }
@@ -104,8 +124,10 @@ export function toggle() {
   else { audio.pause(); st.playing = false; emit(); }
 }
 export function pause() {
-  if (st.embed) { if (ctl?.controllable) ctl.pause(); else closeEmbed(); return; } // no remote control: closing it stops it
+  if (st.embed) { if (ctl?.controllable) { ctl.pause(); return true; } return false; } // no remote control: it can only be paused inside the player
+  saveSpot();
   if (!audio.paused) { audio.pause(); st.playing = false; emit(); }
+  return true;
 }
 export function resume() {
   if (st.embed) { if (ctl?.controllable) ctl.play(); return; }
@@ -150,6 +172,7 @@ export function closeEmbed() {
   emit();
 }
 export function stop() {
+  saveSpot();
   stopAudio();
   ctl = null;
   Object.assign(st, { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' });
@@ -173,7 +196,12 @@ audio.addEventListener('ended', () => next(true));
 audio.addEventListener('pause', () => { if (st.playing && !st.embed) { st.playing = false; emit(); } });
 audio.addEventListener('play', () => { if (!st.playing) { st.playing = true; emit(); } });
 let lastT = 0;
-audio.addEventListener('timeupdate', () => { if (Math.abs(audio.currentTime - lastT) >= 0.5) { lastT = audio.currentTime; listeners.forEach((fn) => fn(state())); } });
+let lastSave = 0;
+audio.addEventListener('timeupdate', () => {
+  if (Math.abs(audio.currentTime - lastT) >= 0.5) { lastT = audio.currentTime; listeners.forEach((fn) => fn(state())); }
+  if (Date.now() - lastSave > 5000) { lastSave = Date.now(); saveSpot(); }
+});
+window.addEventListener('pagehide', saveSpot);
 
 /* lock-screen / headphone controls on phones and computers */
 function mediaSession() {

@@ -58,7 +58,7 @@ function paint(s) {
   }
   bar.classList.toggle('has-embed', !!s.embed);
   const main = bar.querySelector('.np-main');
-  const coverKey = `${p?.id}|${p?.hasCover}|${p?.name}`;
+  const coverKey = `${p?.id}|${p?.hasCover}|${p?.artUrl}|${p?.name}`;
   const pct = s.duration ? (s.time / s.duration) * 100 : 0;
   if (s.embed) {
     main.innerHTML = `
@@ -164,6 +164,12 @@ function onSeek(e) {
 }
 
 /* ---------------- focus music ---------------- */
+let pauseHinted = false;
+function pauseHint() {
+  if (pauseHinted) return;
+  pauseHinted = true;
+  toast('This player couldn’t be reached to pause it, so it keeps your place and keeps playing. Press pause inside the player if you like.', { title: 'Break time', timeout: 9000 });
+}
 // first focus session with no focus music chosen: say once where to choose it (if there's music to choose)
 function hintOnce() {
   const s = getState();
@@ -188,10 +194,14 @@ function initFocusMusic() {
     const now = player.state();
     if (focusing) {
       // already on this playlist (paused by a break): carry on where it stopped
-      if (now.playlist?.id === p.id && (now.track || now.embed) && (now.controllable || !now.embed)) { if (!now.playing) player.resume(); }
-      else if (!now.playing || now.startedBy === 'focus') player.playPlaylist(p.id, null, { by: 'focus' });
+      if (now.playlist?.id === p.id && (now.track || now.embed)) { if (!now.playing) player.resume(); }
+      // otherwise start it where you left off last time (after closing the bar or reopening the app)
+      else if (!now.playing || now.startedBy === 'focus') {
+        const rp = player.resumePoint(p.id);
+        player.playPlaylist(p.id, rp?.trackId || null, { by: 'focus', at: rp?.time || 0 });
+      }
     } else if (fm.pauseOnBreak !== false && now.startedBy === 'focus' && now.playlist?.id === p.id) {
-      player.pause();
+      if (!player.pause()) pauseHint(); // a Spotify/YouTube player we can't reach keeps playing (closing it would lose your place)
     }
   });
 }

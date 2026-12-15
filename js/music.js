@@ -13,7 +13,7 @@ import * as player from './player.js';
 
 export { toEmbed };
 let root;
-const ui = { side: 'study', book: 'all', group: 'book', adding: false, openId: null };
+const ui = { side: 'study', book: 'all', group: 'none', adding: false, openId: null };
 const MOODS = ['Calm focus', 'Deep work', 'Rainy melancholy', 'Romance', 'Tension', 'Battle', 'Wonder', 'Nasheed', 'Quran recitation'];
 let lastPlayKey = '';
 
@@ -35,6 +35,7 @@ const isActive = () => current().view === 'music';
 /* ---------------- helpers ---------------- */
 const chapterTitle = (id) => { for (const b of getState().books) { const c = b.chapters.find((x) => x.id === id); if (c) return c.title; } return ''; };
 function groupName(p, by) {
+  if (by === 'none') return '';
   if (by === 'book') return byId('books', p.bookId)?.title || 'No book';
   if (by === 'character') return p.groupBy === 'character' ? byId('characters', p.groupValue)?.name || 'Unknown character' : 'Other';
   if (by === 'chapter') return p.groupBy === 'chapter' ? chapterTitle(p.groupValue) || 'Unknown chapter' : 'Other';
@@ -71,11 +72,12 @@ function shelf() {
   const studyList = s.playlists.filter((p) => p.type === 'study');
   const list = study ? studyList : sound.filter((p) => all || p.bookId === ui.book);
   let by = study ? 'mood' : ui.group;
-  if (by === 'book' && !all) by = 'mood';
+  if (by === 'book' && !all) by = 'none';
   const groups = {};
   list.forEach((p) => (groups[groupName(p, by)] ||= []).push(p));
   const names = Object.keys(groups).sort((a, z) => (a === 'Other' || a === 'No book') - (z === 'Other' || z === 'No book') || a.localeCompare(z));
-  const hideTitle = names.length === 1 && names[0] === 'Any mood';
+  const hideTitle = by === 'none' || (names.length === 1 && names[0] === 'Any mood');
+  const showBook = !study && all;
   const fm = s.settings.focusMusic || {};
   return `
     <div class="view-head">
@@ -100,14 +102,15 @@ function shelf() {
         <button class="course-pill ${all ? 'on' : ''}" data-a="book" data-id="all" role="tab" aria-selected="${all}">All books · ${sound.length}</button>
         ${s.books.map((b) => `<button class="course-pill ${b.id === ui.book ? 'on' : ''}" style="--c:${esc(b.coverColor)}" data-a="book" data-id="${b.id}" role="tab" aria-selected="${b.id === ui.book}"><i></i>${esc(b.title)} · ${sound.filter((p) => p.bookId === b.id).length}</button>`).join('')}
       </div>
-      <label class="field inline"><span>Group by</span><select class="input sm" data-a="group">${[...(all ? [['book', 'Book']] : []), ['mood', 'Mood'], ['character', 'Character'], ['chapter', 'Chapter']].map(([k, l]) => `<option value="${k}" ${by === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field inline"><span>Group by</span><select class="input sm" data-a="group">${[['none', 'Nothing (one shelf)'], ...(all ? [['book', 'Book']] : []), ['mood', 'Mood'], ['character', 'Character'], ['chapter', 'Chapter']].map(([k, l]) => `<option value="${k}" ${by === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>`}
-    ${names.map((n) => `${hideTitle ? '' : `<h3 class="group-title">${esc(n)}</h3>`}<div class="rec-shelf">${groups[n].map(record).join('')}</div>`).join('')
+    ${names.map((n) => `${hideTitle ? '' : `<h3 class="group-title">${esc(n)}</h3>`}<div class="rec-shelf">${groups[n].map((p) => record(p, showBook)).join('')}</div>`).join('')
       || `<div class="empty-state card-parchment">${icon('music', 'xl')}<p>${study ? 'No study playlists yet.' : bk ? `No soundtrack for ${esc(bk.title)} yet.` : s.books.length ? 'No book soundtracks yet.' : 'Start a book in Book Studio, then give it a soundtrack here.'} Upload songs, paste a Spotify or YouTube link, or build a track list.</p>
         <button class="btn btn-primary" data-a="newPl">${icon('plus')} New playlist</button></div>`}`;
 }
 
-function record(p) {
+function record(p, showBook = false) {
+  const book = showBook && byId('books', p.bookId);
   const np = player.state();
   const isNow = np.playlist?.id === p.id && np.playing;
   const meta = [songs(p.tracks.length), source(p)].filter(Boolean).join(' · ');
@@ -117,6 +120,7 @@ function record(p) {
       <button class="rec-play" data-a="playPl" data-id="${p.id}" aria-label="${isNow ? 'Pause' : 'Play'} ${esc(p.name)}">${icon(isNow ? 'pause' : 'play')}</button>
     </div>
     <button class="rec-text" data-a="open" data-id="${p.id}"><strong>${isNow ? eq : ''}${esc(p.name)}</strong><small>${esc(meta)}</small></button>
+    ${book ? `<button class="rec-book" style="--c:${esc(book.coverColor)}" data-a="book" data-id="${book.id}" title="Show only ${esc(book.title)}"><i></i><span>${esc(book.title)}</span></button>` : ''}
   </div>`;
 }
 
@@ -229,6 +233,8 @@ function plModal(p) {
           const file = m.querySelector('[name=coverFile]')?.files[0];
           delete d.coverFile;
           const next = { ...p, ...d, name: d.name.trim(), bookId: d.type === 'study' ? null : d.bookId || null, groupValue: d.groupValue || '' };
+          // a new link gets its own artwork
+          if ((d.embedUrl || '') !== (p.embedUrl || '')) { next.artUrl = ''; next.artTried = false; delBlob(`plart:${p.id}`); }
           ui.side = next.type;
           if (next.type === 'soundtrack' && ui.book !== 'all' && next.bookId !== ui.book) ui.book = next.bookId || 'all';
           const save = () => update((s) => {
@@ -257,7 +263,7 @@ async function onClick(e) {
   const p = byId('playlists', ui.openId);
   switch (el.dataset.a) {
     case 'side': ui.side = el.dataset.v; return render();
-    case 'book': ui.book = id; ui.group = id === 'all' ? 'book' : ui.group === 'book' ? 'mood' : ui.group; return render();
+    case 'book': ui.book = id; if (id !== 'all' && ui.group === 'book') ui.group = 'none'; return render();
     case 'open': return navigate('music', id);
     case 'back': return navigate('music');
     case 'newPl': return plModal(null);
@@ -266,7 +272,8 @@ async function onClick(e) {
       const np = player.state();
       if (np.playlist?.id === id && np.playing && !np.embed) return player.pause();
       if (np.playlist?.id === id && !np.playing && np.track && !np.embed) return player.resume();
-      return player.playPlaylist(id);
+      const rp = player.resumePoint(id); // carry on where you left off
+      return player.playPlaylist(id, rp?.trackId || null, { at: rp?.time || 0 });
     }
     case 'playAll': if (player.state().shuffle) player.setShuffle(false); return player.state().playlist?.id === id && player.state().track && !player.state().playing ? player.resume() : player.playPlaylist(id);
     case 'pauseAll': return player.pause();
@@ -282,6 +289,7 @@ async function onClick(e) {
       if (!(await confirmBox(`Delete the playlist “${pl?.name}” and its uploaded songs?`))) return;
       pl.tracks.forEach((t) => t.hasAudio && delBlob(`track:${t.id}`));
       if (pl.hasCover) delBlob(`plcover:${id}`);
+      delBlob(`plart:${id}`);
       update((s) => {
         s.playlists = s.playlists.filter((x) => x.id !== id);
         if (s.settings.focusMusic?.plId === id) s.settings.focusMusic.plId = '';

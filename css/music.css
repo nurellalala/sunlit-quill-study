@@ -24,15 +24,42 @@
     linear-gradient(145deg, var(--ca), var(--cz));
   box-shadow: 0 10px 24px rgba(40, 20, 10, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
-.pl-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pc-ic { opacity: 0.85; }
-.pc-ic svg { width: 34%; height: auto; min-width: 22px; }
-.pl-cover .pc-ic { display: grid; place-items: center; width: 100%; }
-.pc-name { position: absolute; left: 10%; right: 10%; bottom: 9%; font: italic 600 0.95rem/1.15 var(--f-serif); text-align: left; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pl-cover > * { position: absolute; }
+.pl-cover img { inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.pl-cover.has-img .pc-deco, .pl-cover.has-img .pc-kicker, .pl-cover.has-img .pc-name { display: none; }
+/* drawn sleeve: a thin plate frame, a moon over an arched window, the book's name and the title */
+.pc-deco { inset: 0; pointer-events: none; }
+.pc-deco::before { /* frame */
+  content: ''; position: absolute; inset: 6%; border-radius: 9px; border: 1px solid rgba(255, 248, 236, 0.4);
+}
+.pc-deco::after { /* moon */
+  content: ''; position: absolute; top: 34%; right: 14%; width: 22%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255, 250, 235, 0.95), rgba(255, 236, 200, 0.6) 60%, transparent 62%);
+  box-shadow: 0 0 22px rgba(255, 240, 210, 0.45);
+}
+.pc-deco i { /* arched window */
+  position: absolute; left: 16%; bottom: 0; width: 38%; height: 50%; border-radius: 999px 999px 0 0;
+  background: linear-gradient(180deg, rgba(255, 248, 236, 0.22), rgba(255, 248, 236, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(255, 248, 236, 0.3);
+}
+.pc-kicker {
+  left: 12%; right: 12%; top: 12%; font: 600 0.58rem/1.25 var(--f-sans); letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgba(255, 248, 236, 0.85); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pc-name { z-index: 3; left: 12%; right: 10%; bottom: 11%; font: italic 600 1.08rem/1.12 var(--f-serif); text-align: left; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pc-kicker { z-index: 3; }
+/* the book's own cover behind the title */
+.pl-cover img.pc-book { filter: saturate(1.05); }
+.pc-scrim { inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 35%, transparent 50%, rgba(0, 0, 0, 0.6)); }
+.pl-cover:has(.pc-book) .pc-deco { display: none; }
 .pl-cover.xs { width: 44px; border-radius: 9px; }
-.pl-cover.xs .pc-name { display: none; }
-.pl-cover.xs svg { width: 20px; min-width: 0; }
-.pl-cover.lg .pc-name { font-size: 1.4rem; }
+.pl-cover.xs .pc-name, .pl-cover.xs .pc-kicker, .pl-cover.xs .pc-deco i, .pl-cover.xs .pc-deco::before { display: none; }
+.pl-cover.lg .pc-name { font-size: 1.6rem; }
+.pl-cover.lg .pc-kicker { font-size: 0.72rem; }
+/* the book a soundtrack belongs to, under its name on the shelf */
+.rec-book { border: 0; cursor: pointer; font-family: var(--f-sans); display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; margin-top: 0.15rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: rgba(var(--brass-rgb), 0.12); color: var(--on-glass); font-size: 0.72rem; }
+.rec-book i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.rec-book span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the record peeking out of its sleeve */
 .vinyl {
@@ -185,3 +212,9 @@ body.clean[data-view='desk']:not(.hud-peek) .np { opacity: 0; transform: transla
 .q-t small { font-size: 0.72rem; color: var(--on-glass-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-embed iframe { transition: height 0.3s var(--ease); }
 @media (max-width: 520px) { .np-queue { max-height: 42vh; } }
+
+/* phone: book pills stay on one line and scroll sideways */
+@media (max-width: 600px) {
+  .pl-tools .course-pills { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.2rem; scrollbar-width: none; }
+  .pl-tools .course-pill { white-space: nowrap; flex: none; }
+}
