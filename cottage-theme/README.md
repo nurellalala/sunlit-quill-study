@@ -12,12 +12,13 @@ Pressed flowers, linen paper, sage and dusty rose, for a Galaxy phone.
 
 | Folder | Files |
 |---|---|
-| `wallpapers/` | `letter.png` (wreath, "slow mornings", for the lock screen), `meadow.png` (wildflowers, for the home screen), `twilight.png` (moonlit garden, for dark mode). 1440×3200 |
-| `icons/garden/` | 22 icons on pastel tiles with stitched borders, 512×512 |
+| `wallpapers/` | `cottage.png` (painted cottage in a meadow, for the home screen), `journal.png` (scrapbook page with a polaroid, lace doily, stamp and ticket, for the lock screen), `cottage-night.png` (the cottage by moonlight with fireflies, for dark mode). 1440×3200 |
+| `icons/garden/` | 22 illustrated icons (rotary phone, pocket watch, teacup, gramophone, flower basket…) on pastel gingham tiles with lace edges, 512×512 |
 | `icons/linen/` | the same icons on cream linen tiles |
-| `icons/night/` | the same icons on deep sage, for dark mode |
-| `keyboard/` | keyboard backgrounds: `garden`, `linen`, `twilight` (1440×1000) |
-| `previews/` | mock-ups of the home screen, lock screen, quick panel, Settings and keyboard, plus an icon sheet |
+| `icons/night/` | the same icons on deep sage with a gold edge, for dark mode |
+| `widgets/` | `quote.png` (wide, 4×2), `photo.png`, `todo.png` and `night.png` (square, 2×2) |
+| `keyboard/` | keyboard backgrounds: `garden` (gingham and wildflowers), `linen` (lace doily), `twilight` (moon and fireflies), 1440×1000 |
+| `previews/` | mock-ups of the lock and home screens, quick panel, Settings and keyboard, plus a sheet of every icon and widget |
 
 ## What this covers: panel, keyboard and apps
 
@@ -25,6 +26,7 @@ Pressed flowers, linen paper, sage and dusty rose, for a Galaxy phone.
 |---|---|---|
 | Lock screen and home screen | ✅ | wallpapers |
 | App icons | ✅ | Theme Park → Icon, or a launcher |
+| Widgets | ✅ | photo widget with the images in `widgets/` |
 | Quick panel | ✅ colours | Theme Park → Theme, and for more control Good Lock **QuickStar** |
 | Keyboard | ✅ | Gboard with your own image, or Theme Park's keyboard colours on Samsung Keyboard |
 | Samsung's own apps (Settings, Phone, Messages, Contacts…) | ✅ colours | Theme Park → Theme |
@@ -36,14 +38,14 @@ A paid theme from the Galaxy Store can go further (custom backgrounds inside app
 
 ### 1. Wallpapers
 Open a wallpaper in Gallery, tap **⋮ → Set as wallpaper**, then choose Lock screen or Home screen.
-Suggested: `letter` on the lock screen and `meadow` on the home screen, or `twilight` on both for dark mode.
+Suggested: `journal` on the lock screen and `cottage` on the home screen, or `cottage-night` on both for dark mode.
 
 ### 2. Panel, keyboard and Samsung apps: Good Lock → Theme Park
 1. Install **Good Lock** from the Galaxy Store. Then, under its *Make up* tab, install **Theme Park**.
-2. Theme Park → **Theme → Create new** → pick `meadow.png` (or `twilight.png` for dark).
+2. Theme Park → **Theme → Create new** → pick `cottage.png` (or `cottage-night.png` for dark).
 3. It suggests colours from the picture. Tap each section and set these:
 
-| Section | Light (meadow) | Dark (twilight) |
+| Section | Light (cottage) | Dark (cottage-night) |
 |---|---|---|
 | Main / accent colour | Sage `#9caf88` | Sage `#9caf88` |
 | Background | Linen `#f3ece0` | Moss night `#1f271d` |
@@ -60,7 +62,12 @@ Suggested: `letter` on the lock screen and `meadow` on the home screen, or `twil
 Theme Park → **Icon → Create new** → tap an app → pick its picture from `icons/garden`, `icons/linen` or `icons/night` → **Apply**.
 No Good Lock? Use a launcher like Nova Launcher: long-press an app, then **Edit → icon → Gallery**.
 
-### 4. Keyboard with a picture
+### 4. Widgets
+Long-press an empty spot on the home screen → **Widgets** → **Gallery** (the photo widget; its name differs between One UI versions) → choose a size → pick an image from `widgets/`.
+Use the wide size (4×2) for `quote.png` and the square size (2×2) for the others. Any photo-widget app from the Play Store works too.
+The layout in the preview, from top to bottom: quote widget, a row of 4 icons, then the photo widget next to 4 icons, then another row of icons.
+
+### 5. Keyboard with a picture
 **Gboard** (Play Store) → Settings → **Theme → My image (+)** → pick a file from `keyboard/` → move it into place → turn *key borders* on.
 Samsung Keyboard can't take your own picture. It uses the Theme Park colours from step 2 instead.
 
@@ -89,7 +96,7 @@ Negative prompt: `photo, 3D, glossy, neon, harsh contrast, text, watermark, clut
 
 ## Change it
 
-Everything is drawn by `build.cjs`: the flowers (`makeBotany`), the wallpapers (`wpMeadow`, `wpLetter`, `wpTwilight`), the icon line art (`G`) and the colours (`C`, `ICONS`). Rebuild with:
+Everything is drawn by `build.cjs`: the flowers (`makeBotany`), the painted landscape (`landscape`, `cottage`), the scrapbook lock screen (`journal`), the widgets (`widget`), the icon illustrations (`ICON`), the tile colours (`TILE`) and the palette (`C`, `MAT`). The script fonts (Dancing Script, Caveat) are in `fonts/` under the SIL Open Font License. Rebuild with:
 
 ```bash
 node cottage-theme/build.cjs
