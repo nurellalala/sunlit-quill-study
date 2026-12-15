@@ -187,7 +187,7 @@ function agenda() {
         <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
         <button class="ag-main" data-a="edit" data-id="${e.id}">
           <strong>${esc(e.title)}</strong>
-          <small>${e.time ? fmtTimeRange(e.time, e.endTime) + ' · ' : ''}<span class="cat-dot" style="--c:${CATEGORIES[e.category]?.color}"></span>${CATEGORIES[e.category]?.label || ''}${e.courseId ? ' · ' + esc(byId('courses', e.courseId)?.code || '') : ''}</small>
+          <small>${e.time ? fmtTimeRange(e.time, e.endTime) : 'All day'} · <span class="cat-dot" style="--c:${CATEGORIES[e.category]?.color}"></span>${CATEGORIES[e.category]?.label || ''}${e.courseId ? ' · ' + esc(byId('courses', e.courseId)?.code || '') : ''}</small>
         </button>
         ${e.leads?.length ? `<span class="bell" title="${e.leads.map(leadLabel).join(', ')}">${icon('bell')}${e.leads.length}</span>` : ''}
       </li>`).join('')}
@@ -249,11 +249,12 @@ export function eventModal(ev, preset = {}) {
       <label class="field span2"><span>Title</span><input class="input" name="title" value="${esc(ev.title)}" placeholder="e.g. Organic Chemistry final" autofocus></label>
       <label class="field"><span>Date</span><input class="input" type="date" name="date" value="${esc(ev.date)}"></label>
       <label class="field"><span>Last day (optional, for events over several days)</span><input class="input" type="date" name="endDate" value="${esc(ev.endDate || '')}" min="${esc(ev.date)}"></label>
-      <div class="field"><span>Time (optional)</span><div class="time-range">
+      <div class="field time-field ${!isNew && !ev.time ? 'all-day' : ''}"><span class="tf-label">Time <label class="check-row allday"><input type="checkbox" name="allDay" ${!isNew && !ev.time ? 'checked' : ''}> All day</label></span>
+        <div class="time-range">
         <input class="input" type="time" name="time" value="${esc(ev.time)}" aria-label="Start time">
         <span>to</span>
         <input class="input" type="time" name="endTime" value="${esc(ev.endTime || '')}" aria-label="End time (optional)" title="End time (optional)">
-      </div></div>
+      </div><p class="allday-note muted small">No set time, all day long.</p></div>
       <label class="field"><span>Type</span><select class="input" name="category">${Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${k === ev.category ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
       <label class="field"><span>Course</span><select class="input" name="courseId"><option value="">—</option>${s.courses.map((c) => `<option value="${c.id}" ${c.id === ev.courseId ? 'selected' : ''}>${esc(c.code ? c.code + ' · ' : '')}${esc(c.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Book</span><select class="input" name="bookId"><option value="">—</option>${s.books.map((b) => `<option value="${b.id}" ${b.id === ev.bookId ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select></label>
@@ -290,6 +291,11 @@ export function eventModal(ev, preset = {}) {
       r.querySelector('[name=tag]').addEventListener('change', (e) => { if (e.target.value) r.querySelector('[name=important]').checked = true; });
       // the last day can't be before the first
       // a new start time: an end time that is now earlier than it is cleared
+      // "All day" hides the times; unticking brings them back (and puts the cursor in the start time)
+      r.querySelector('[name=allDay]').addEventListener('change', (e) => {
+        r.querySelector('.time-field').classList.toggle('all-day', e.target.checked);
+        if (!e.target.checked) r.querySelector('[name=time]').focus();
+      });
       r.querySelector('[name=time]').addEventListener('change', (e) => {
         const end = r.querySelector('[name=endTime]');
         if (end.value && e.target.value && end.value <= e.target.value) end.value = '';
@@ -311,6 +317,7 @@ export function eventModal(ev, preset = {}) {
           delete d.undefined;
           if (!d.title.trim() || !d.date) { toast('A title and date are needed.', { kind: 'error' }); return false; }
           if (d.endDate && d.endDate < d.date) { toast('The last day can’t be before the first day.', { kind: 'error' }); return false; }
+          if (d.allDay) { d.time = ''; d.endTime = ''; }
           if (d.endTime && !d.time) { toast('Add a start time too (or clear the end time).', { kind: 'error' }); return false; }
           if (d.time && d.endTime && d.endTime <= d.time && !(d.endDate > d.date)) { toast('The end time should be after the start time.', { kind: 'error' }); return false; }
           const next = { ...ev, title: d.title.trim(), date: d.date, endDate: d.endDate > d.date ? d.endDate : '', time: d.time, endTime: d.time ? d.endTime || '' : '', category: d.category, courseId: d.courseId, bookId: d.bookId, important: d.important || !!d.tag, tag: d.tag, notes: d.notes, leads };
