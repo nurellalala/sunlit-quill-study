@@ -56,7 +56,7 @@ export function playLink(plId) {
   const emb = toEmbed(p?.embedUrl);
   if (!emb) { toast('Add a song or a Spotify / YouTube link to play this playlist.', { kind: 'info' }); return; }
   stopAudio();
-  Object.assign(st, { plId: p.id, order: [], pos: 0, playing: true, embed: { ...emb, title: p.name, plId: p.id } });
+  Object.assign(st, { plId: p.id, order: [], pos: 0, playing: true, embed: { ...emb, url: p.embedUrl, title: p.name, plId: p.id } });
   emit();
 }
 
@@ -74,7 +74,7 @@ async function loadCurrent(autoplay) {
   // a link: embed it if we can, otherwise open it in a new tab
   stopAudio();
   const emb = toEmbed(track.url);
-  if (emb) { st.embed = { ...emb, title: track.title, plId: playlist.id }; st.playing = true; }
+  if (emb) { st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id }; st.playing = true; }
   else { window.open(track.url, '_blank', 'noopener'); st.playing = false; }
   emit();
 }

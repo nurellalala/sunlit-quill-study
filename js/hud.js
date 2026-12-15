@@ -15,7 +15,8 @@ import { enableNotifications, disableNotifications, notifPermission, testReminde
 import { putBlob, delBlob } from './db.js';
 import { swatches } from './theme.js';
 import { bgSource, bgURL, activeTheme, ensureTheme } from './background.js';
-import { exportBackup, importBackup, wipeEverything, storageEstimate } from './backup.js';
+import { exportBackup, importBackup, wipeEverything, startFresh, storageEstimate } from './backup.js';
+import { stop as stopMusic } from './player.js';
 
 const TEXT_SIZES = [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Larger'], [140, 'Largest']];
 
@@ -343,8 +344,12 @@ async function openSettings() {
         <p class="small kbd-list"><kbd>Space</kbd> start/pause · <kbd>N</kbd> quick note · <kbd>P</kbd> clean desk · <kbd>L</kbd> lamp · <kbd>1–6</kbd> sections · <kbd>Esc</kbd> back to desk</p>
       </section>
       <section class="set-sec danger-zone">
-        <h3>Danger zone</h3>
-        <button class="btn btn-danger btn-sm" data-s="wipe">${icon('trash')} Erase all data</button>
+        <h3>Start fresh</h3>
+        <p class="muted small"><strong>Start fresh</strong> removes every book, character, playlist, song, course, class, date, folder and file, including the examples, so you can fill the app with your own. Your settings stay: background picture, colours, light/dark, text size, timer lengths and Google set-up.</p>
+        <div class="row gap wrap">
+          <button class="btn btn-sm" data-s="fresh">${icon('sparkle')} Start fresh</button>
+          <button class="btn btn-danger btn-sm" data-s="wipe">${icon('trash')} Erase all data and settings</button>
+        </div>
       </section>`,
     onOpen: (root) => {
       // Background section: preview, mode buttons and theme swatches follow the stored settings.
@@ -460,7 +465,13 @@ async function openSettings() {
           const ok = await navigator.storage?.persist?.();
           toast(ok ? 'The browser will keep your files unless you clear site data.' : 'The browser declined (it may grant this after more use).', { title: 'Persistent storage' });
         }
+        if (k === 'fresh' && (await confirmBox('This removes all books, playlists, songs, courses, classes, dates, folders and files in this copy, including your own. Your settings and background stay. Export a backup first if you might want anything back.', { okLabel: 'Start fresh', title: 'Start fresh?' }))) {
+          stopMusic();
+          await startFresh();
+          toast('All clear. Add your first book, course or playlist.', { title: 'Fresh start', kind: 'success' });
+        }
         if (k === 'wipe' && (await confirmBox('This erases every book, date, folder and file in this browser. Export a backup first if unsure.', { okLabel: 'Erase everything' }))) {
+          stopMusic();
           await wipeEverything();
           toast('All data erased.', { kind: 'info' });
         }

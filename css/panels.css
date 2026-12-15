@@ -608,3 +608,14 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .pl-tools { align-items: center; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
 .pl-tools .course-pills { flex: 1; min-width: 0; }
 .pl-card .badge svg { width: 12px; height: 12px; vertical-align: -1px; }
+/* six sections: keep the top bar on one line on laptop screens */
+.nav-btn span { white-space: nowrap; }
+@media (min-width: 521px) and (max-width: 1366px) {
+  .brand-text, .mt-mode { display: none; }
+  .nav-btn { padding: 0.55rem 0.75rem; }
+  .hud { gap: 0.6rem; }
+}
+@media (min-width: 521px) and (max-width: 1100px) {
+  .nav-btn span { display: none; }
+  .nav-btn { padding: 0.55rem 0.7rem; }
+}

@@ -37,7 +37,11 @@ function paint(s) {
   const emb = bar.querySelector('.np-embed');
   if ((s.embed?.src || '') !== embedSrc) {
     embedSrc = s.embed?.src || '';
-    emb.innerHTML = s.embed ? `<iframe src="${esc(s.embed.src)}" class="${esc(s.embed.kind)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="${esc(s.embed.title)} player"></iframe>` : '';
+    // YouTube refuses to play inside a page opened as a file (the desktop file), so offer the link instead
+    const noYT = s.embed?.kind === 'youtube' && location.protocol === 'file:';
+    emb.innerHTML = !s.embed ? '' : noYT
+      ? `<div class="np-fallback"><span>${icon('alert')} YouTube can’t play inside the desktop file.</span><a class="btn btn-sm btn-primary" href="${esc(s.embed.url || s.embed.src)}" target="_blank" rel="noopener">${icon('open')} Open in YouTube</a></div>`
+      : `<iframe src="${esc(s.embed.src)}" class="${esc(s.embed.kind)}" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="${esc(s.embed.title)} player"></iframe>`;
   }
   bar.classList.toggle('has-embed', !!s.embed);
   const main = bar.querySelector('.np-main');
@@ -46,7 +50,7 @@ function paint(s) {
   if (s.embed) {
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${p ? coverHTML(p, 'xs') : `<span class="pl-cover xs">${icon('music')}</span>`}</button>
-      <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(p?.name && p.name !== s.embed.title ? p.name : 'Press play in the player')}</small></div>
+      <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(s.embed.kind === 'youtube' && location.protocol === 'file:' ? 'Opens in your browser' : p?.name && p.name !== s.embed.title ? p.name : 'Press play in the player')}</small></div>
       <div class="np-ctrl">${s.track ? `<button class="icon-btn sm" data-np="prev" aria-label="Previous">${icon('prev')}</button><button class="icon-btn sm" data-np="next" aria-label="Next">${icon('next')}</button>` : ''}
         <button class="icon-btn sm" data-np="close" aria-label="Close player">${icon('x')}</button></div>`;
   } else if (main.dataset.track !== s.track.id || main.dataset.mode !== 'audio' || coverKey !== lastCover) {

@@ -42,7 +42,8 @@ function groupName(p, by) {
 }
 const tagOf = (p) => (p.groupBy === 'character' ? byId('characters', p.groupValue)?.name : p.groupBy === 'chapter' ? chapterTitle(p.groupValue) : p.groupBy === 'mood' ? p.groupValue : '');
 const songs = (n) => `${n} song${n === 1 ? '' : 's'}`;
-const source = (p) => { const e = toEmbed(p.embedUrl); return e ? e.kind.split(' ')[0].replace(/^./, (c) => c.toUpperCase()) : ''; };
+const SOURCES = { spotify: 'Spotify', youtube: 'YouTube', soundcloud: 'SoundCloud' };
+const source = (p) => { const e = toEmbed(p.embedUrl); return e ? SOURCES[e.kind.split(' ')[0]] : ''; };
 const eq = '<span class="eq" aria-label="Playing"><i></i><i></i><i></i></span>';
 
 /* ---------------- page ---------------- */

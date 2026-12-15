@@ -1,6 +1,6 @@
 // JSON export / import of everything: state + IndexedDB blobs (as data URLs).
-import { getState, replaceState, resetAll } from './store.js';
-import { allKeys, getBlob, putBlob, clearBlobs } from './db.js';
+import { getState, replaceState, resetAll, clearContent } from './store.js';
+import { allKeys, getBlob, putBlob, clearBlobs, delBlob } from './db.js';
 import { blobToDataURL, dataURLToBlob, download, todayStr } from './util.js';
 import { toast } from './ui.js';
 
@@ -40,6 +40,13 @@ export async function restoreBackup(data) {
   for (const [k, url] of Object.entries(data.blobs || {})) await putBlob(k, await dataURLToBlob(url));
   replaceState(data.state);
   toast('Your library has been restored.', { title: 'Imported', kind: 'success' });
+}
+
+/** Remove all content and uploaded files, keeping settings and the uploaded background picture. */
+export async function startFresh() {
+  const keys = await allKeys().catch(() => []);
+  for (const k of keys) if (k !== 'bg:custom') await delBlob(k);
+  clearContent();
 }
 
 export async function wipeEverything() {

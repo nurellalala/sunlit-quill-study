@@ -261,6 +261,17 @@ export function replaceState(next) {
   emit();
 }
 
+/** Start fresh: remove every book, playlist, course, date, folder and note (the examples too),
+ *  but keep the settings: background, colours, light/dark, text size, timer lengths, Google. */
+export function clearContent() {
+  const d = defaults();
+  const settings = { ...state.settings, activeBookId: null, laptopCourseId: null, focusMusic: { ...state.settings.focusMusic, plId: '' } };
+  const timer = { ...d.timer, mode: 'focus' };
+  state = { ...d, settings, timer };
+  persist();
+  emit();
+}
+
 export function resetAll() {
   state = defaults();
   persist();
