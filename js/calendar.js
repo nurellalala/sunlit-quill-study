@@ -9,6 +9,7 @@ const tShort = (t) => fmtTime(t).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLower
 const tSpan = (x) => (x.time ? (x.endTime && x.endTime !== x.time ? `${tShort(x.time)}–${tShort(x.endTime)}` : tShort(x.time)) : '');
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
+import { currentSemester } from './semesters.js';
 import { navigate, current } from './router.js';
 import { enableNotifications, disableNotifications, notifPermission, checkReminders } from './reminders.js';
 
@@ -337,8 +338,10 @@ export function eventModal(ev, preset = {}) {
   return m;
 }
 
-export function courseModal(c, onSaved) {
+export function courseModal(c, onSaved, preset = {}) {
   const isNew = !c;
+  const sems = getState().semesters;
+  const semId = preset.semesterId ?? (c ? c.semesterId || '' : currentSemester()?.id || '');
   c = c || { id: uid(), name: '', code: '', instructor: '', color: '#6cb89a' };
   modal({
     title: isNew ? 'Add a course' : 'Edit course',
@@ -346,7 +349,8 @@ export function courseModal(c, onSaved) {
       <label class="field span2"><span>Course name</span><input class="input" name="name" value="${esc(c.name)}" autofocus></label>
       <label class="field"><span>Code</span><input class="input" name="code" value="${esc(c.code)}" placeholder="HIST 101"></label>
       <label class="field"><span>Colour</span><input class="input" type="color" name="color" value="${esc(c.color)}"></label>
-      <label class="field span2"><span>Instructor</span><input class="input" name="instructor" value="${esc(c.instructor)}"></label></div>
+      <label class="field"><span>Instructor</span><input class="input" name="instructor" value="${esc(c.instructor)}"></label>
+      <label class="field"><span>Semester</span><select class="input" name="semesterId"><option value="">Not in a semester</option>${sems.map((x) => `<option value="${x.id}" ${x.id === semId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
       ${isNew ? '<p class="muted small">A folder for this course will be created automatically.</p>' : ''}`,
     actions: [
       { label: 'Cancel', kind: 'ghost' },

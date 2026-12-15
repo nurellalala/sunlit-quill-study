@@ -9,6 +9,7 @@ import { eventModal, courseModal } from './calendar.js';
 import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
 import { blobURL, delBlob } from './db.js';
 import { schedulePage, classModal, courseTimes } from './schedule.js';
+import { overviewPage, semesterAction, bindSemesterDrag, pillCourses } from './semesters.js';
 import { studyPage, bindStudy, courseMonthMinutes, fmtStudy } from './studystats.js';
 
 let root;
@@ -36,6 +37,7 @@ export function mountCourses(el) {
     if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
   });
   bindStudy(el, () => render());
+  bindSemesterDrag(el);
   subscribe(() => current().view === 'courses' && render());
 }
 
@@ -45,7 +47,7 @@ const onStudy = () => current().sub === 'study';
 function selected() {
   const s = getState();
   if (onSchedule() || onStudy()) return null;
-  return byId('courses', current().sub) || s.courses[0] || null;
+  return byId('courses', current().sub) || null;
 }
 
 /** The course's folder, created if it is missing (e.g. after an import). */
@@ -64,19 +66,23 @@ export function render() {
   if (!root) return;
   const s = getState();
   const c = selected();
+  const overview = !onSchedule() && !onStudy() && !c;
+  const pills = pillCourses();
+  if (c && !pills.includes(c)) pills.push(c);
   root.innerHTML = `
     <div class="view-head">
-      <div><p class="eyebrow">Courses</p><h1>${onSchedule() ? 'Class schedule' : onStudy() ? 'Study time' : c ? esc(c.name) : 'Your courses'}</h1></div>
+      <div><p class="eyebrow">Courses</p><h1>${onSchedule() ? 'Class schedule' : onStudy() ? 'Study time' : c ? esc(c.name) : 'All courses'}</h1></div>
       <div class="row gap wrap">
         <div class="course-pills" role="tablist" aria-label="Courses">
+          <button class="course-pill sched ${overview ? 'on' : ''}" data-a="pick" data-id="" role="tab" aria-selected="${overview}">${icon('cap')} All courses</button>
           <button class="course-pill sched ${onSchedule() ? 'on' : ''}" data-a="pick" data-id="schedule" role="tab" aria-selected="${onSchedule()}">${icon('timer')} Schedule</button>
           <button class="course-pill sched ${onStudy() ? 'on' : ''}" data-a="pick" data-id="study" role="tab" aria-selected="${onStudy()}">${icon('chart')} Study time</button>
-          ${s.courses.map((x) => `<button class="course-pill ${x.id === c?.id ? 'on' : ''}" style="--c:${esc(x.color)}" data-a="pick" data-id="${x.id}" role="tab" aria-selected="${x.id === c?.id}"><i></i>${esc(x.code || x.name)}</button>`).join('')}
+          ${pills.map((x) => `<button class="course-pill ${x.id === c?.id ? 'on' : ''}" style="--c:${esc(x.color)}" data-a="pick" data-id="${x.id}" role="tab" aria-selected="${x.id === c?.id}"><i></i>${esc(x.code || x.name)}</button>`).join('')}
         </div>
         <button class="btn btn-primary" data-a="addCourse">${icon('plus')} Course</button>
       </div>
     </div>
-    ${onSchedule() ? schedulePage() : onStudy() ? studyPage() : c ? coursePage(s, c) : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
+    ${onSchedule() ? schedulePage() : onStudy() ? studyPage() : c ? coursePage(s, c) : s.courses.length || s.semesters.length ? overviewPage() : `<div class="empty-state card-parchment">${icon('cap', 'xl')}<p>Add your courses to keep their tasks, exam dates and files together.</p><button class="btn btn-primary" data-a="addCourse">${icon('plus')} Add a course</button></div>`}`;
   root.querySelectorAll('img[data-thumb]').forEach(async (img) => { const u = await blobURL(`file:${img.dataset.thumb}`); if (u) img.src = u; });
 }
 
@@ -106,7 +112,7 @@ function coursePage(s, c) {
     <section class="course-hero card-parchment" style="--accent:${esc(c.color)}">
       <div class="ch-title">
         <span class="ch-badge">${icon('cap')}</span>
-        <div><p class="eyebrow">${esc(c.code || 'Course')}</p><h2>${esc(c.name)}</h2>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}
+        <div><p class="eyebrow">${esc(c.code || 'Course')}${s.semesters.find((x) => x.id === c.semesterId) ? ' · ' + esc(s.semesters.find((x) => x.id === c.semesterId).name) : ''}</p><h2>${esc(c.name)}</h2>${c.instructor ? `<p class="small muted">${esc(c.instructor)}</p>` : ''}
           <p class="small ch-times">${icon('timer')} ${courseTimes(c.id) ? esc(courseTimes(c.id)) : 'No classes yet'} <button class="link-btn" data-a="addClass">+ class</button></p></div>
         <div class="card-tools"><button class="icon-btn sm" data-a="editCourse" data-id="${c.id}" aria-label="Edit course">${icon('edit')}</button>
           <button class="icon-btn sm" data-a="delCourse" data-id="${c.id}" aria-label="Delete course">${icon('trash')}</button></div>
@@ -169,8 +175,9 @@ async function onClick(e) {
   if (!el || el.tagName === 'INPUT') return;
   const a = el.dataset.a, id = el.dataset.id;
   const c = selected();
+  if (a.startsWith('sem') && (await semesterAction(a, id))) return;
   switch (a) {
-    case 'pick': return navigate('courses', id);
+    case 'pick': return id ? navigate('courses', id) : navigate('courses');
     case 'addClass': {
       if (e.target.closest('.tt-class')) return;
       const preset = { courseId: c?.id };
@@ -186,7 +193,7 @@ async function onClick(e) {
       return classModal(null, preset);
     }
     case 'editClass': e.stopPropagation(); return classModal(getState().classes.find((x) => x.id === id));
-    case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id));
+    case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id), el.dataset.sem != null ? { semesterId: el.dataset.sem } : {});
     case 'editCourse': return courseModal(c);
     case 'delCourse': {
       if (!(await confirmBox(`Delete ${c.name} and its tasks? Its folder and files are kept as a custom folder.`))) return;

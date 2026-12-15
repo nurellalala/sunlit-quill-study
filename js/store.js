@@ -31,6 +31,7 @@ function defaults() {
       lamp: 'warm', // off | warm | focus
       ambience: false,
       chime: true,
+      currentSemester: '', // semester id marked current ('' = pick by dates)
       studyCourse: '', // course you're studying in focus sessions ('' = general), see js/studystats.js
       sessionGoal: 0, // focus sessions a day; the timer stops when it's reached (0 = no goal)
       autoBreak: true, // a break starts by itself when a focus session or sprint ends
@@ -65,6 +66,7 @@ function defaults() {
     characters: [],
     playlists: [],
     events: [],
+    semesters: [], // [{ id, name, start, end }] in your order, see js/semesters.js
     courses: [],
     tasks: [],
     classes: [], // weekly timetable, see js/schedule.js
@@ -153,10 +155,12 @@ function seed(s) {
     }
   );
 
-  const lit = uid(), psy = uid();
+  const lit = uid(), psy = uid(), sem = uid();
+  s.semesters.push({ id: sem, name: 'This semester', start: '', end: '' });
+  s.settings.currentSemester = sem;
   s.courses.push(
-    { id: lit, name: 'Medieval Literature', code: 'LIT 214', instructor: 'Dr. Ashcombe', color: '#c9a25e' },
-    { id: psy, name: 'Cognitive Psychology', code: 'PSY 230', instructor: 'Prof. Lindqvist', color: '#6cb89a' }
+    { id: lit, name: 'Medieval Literature', code: 'LIT 214', instructor: 'Dr. Ashcombe', color: '#c9a25e', semesterId: sem },
+    { id: psy, name: 'Cognitive Psychology', code: 'PSY 230', instructor: 'Prof. Lindqvist', color: '#6cb89a', semesterId: sem }
   );
   s.settings.laptopCourseId = lit;
   s.classes.push(

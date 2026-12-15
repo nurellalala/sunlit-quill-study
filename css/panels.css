@@ -776,3 +776,34 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .st-stack b { display: block; min-height: 2px; }
 }
 .chip.subj.on i { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+
+/* ---------- Courses front page: semesters ---------- */
+.sem-page { display: flex; flex-direction: column; gap: 1.4rem; }
+.sem-intro { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.sem-intro p { margin: 0; color: var(--on-glass-2); }
+.sem-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.sem-head h2 { margin: 0; font: 600 1.35rem var(--f-display); color: var(--on-glass); }
+.sem-head p { margin: 0.1rem 0 0; color: var(--on-glass-2); }
+.sem.is-current .sem-head h2::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); margin: 0 0.5rem 0.2rem 0; vertical-align: middle; }
+.sem-tools { display: flex; align-items: center; gap: 0.25rem; }
+.sem-tools [data-a="semUp"] svg { transform: rotate(90deg); }
+.sem-tools [data-a="semDown"] svg { transform: rotate(-90deg); }
+.sem-tools .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.sem-badge { padding: 0.2rem 0.65rem; border-radius: 999px; background: rgba(var(--brass-rgb), 0.25); color: var(--on-glass); font: 600 0.72rem var(--f-sans); letter-spacing: 0.06em; text-transform: uppercase; margin-right: 0.3rem; }
+.sem-row { display: flex; gap: 0.9rem; overflow-x: auto; padding: 0.3rem 0.2rem 0.9rem; scroll-snap-type: x proximity; scrollbar-width: thin; min-height: 9.5rem; border-radius: 18px; transition: background 0.2s; }
+.sem-row.drop-on { background: rgba(var(--brass-rgb), 0.12); }
+.sem-card { position: relative; flex: 0 0 15.5rem; scroll-snap-align: start; padding: 1rem 1.1rem 0.9rem; border-top: 5px solid var(--c); cursor: grab; display: flex; flex-direction: column; gap: 0.2rem; transition: transform 0.15s, box-shadow 0.15s; }
+.sem-card:hover { transform: translateY(-2px); }
+.sem-card.lifting { opacity: 0.4; }
+.sem-card .eyebrow { margin: 0; color: var(--c); filter: brightness(0.75); }
+.sem-card h3 { margin: 0; font: 600 1.05rem/1.25 var(--f-display); color: var(--ink); }
+.sem-card .small { margin: 0; }
+.sem-open { position: absolute; inset: 0; z-index: 1; border: 0; background: none; cursor: pointer; border-radius: inherit; }
+.sem-open:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.sem-facts { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--ink-soft); }
+.sem-facts li { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.sem-facts svg { width: 14px; height: 14px; flex: none; }
+.sem-facts .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sem-add { flex: 0 0 10rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; border: 1.5px dashed rgba(var(--brass-rgb), 0.5); border-radius: 18px; background: none; color: var(--on-glass-2); font: 600 0.85rem var(--f-sans); cursor: pointer; }
+.sem-add:hover { color: var(--on-glass); border-color: var(--brass); }
+.sem-caret { flex: 0 0 3px; align-self: stretch; border-radius: 3px; background: var(--brass); margin: 0 -0.45rem; }
