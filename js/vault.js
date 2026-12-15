@@ -193,10 +193,48 @@ export async function openFile(f) {
     const txt = await (await getBlob(`file:${f.id}`)).text();
     body = `<pre class="preview-text">${esc(txt.slice(0, 200000))}</pre>`;
   } else body = `<div class="empty-state">${icon('file', 'xl')}<p>No in-browser preview for this file type. Download it to open in its own app.</p></div>`;
+  const canFull = /preview-/.test(body);
   modal({
     title: f.name, subtitle: `${fmtBytes(f.size)} · ${folderLabel(byId('folders', f.folderId))}`, wide: true, body,
+    className: 'file-preview',
     actions: [{ label: 'Download', kind: '', onClick: () => { dl(f, url); return false; } }, { label: 'Close', kind: 'primary' }],
+    onOpen: (root) => canFull && fullScreenButton(root),
   });
+}
+
+/* Full screen for a file preview: fills the window (works everywhere, iPhone included) and, where the
+   browser allows, hides the browser's own bars too. F toggles; Esc leaves full screen first. */
+function fullScreenButton(root) {
+  const box = root.querySelector('.modal');
+  const btn = document.createElement('button');
+  btn.className = 'icon-btn modal-full-btn';
+  root.querySelector('.modal-x').before(btn);
+  const paint = () => {
+    const on = box.classList.contains('is-full');
+    btn.innerHTML = icon(on ? 'shrink' : 'expand');
+    btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    btn.title = on ? 'Exit full screen (F)' : 'Full screen (F)';
+  };
+  const set = (on) => {
+    box.classList.toggle('is-full', on);
+    if (on) box.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    paint();
+  };
+  btn.onclick = () => set(!box.classList.contains('is-full'));
+  // the browser's own Esc / swipe leaves its full screen: follow it
+  const onFs = () => { if (!document.fullscreenElement && box.classList.contains('is-full')) { box.classList.remove('is-full'); paint(); } };
+  document.addEventListener('fullscreenchange', onFs);
+  const onKey = (e) => {
+    if (!root.isConnected) return removeEventListener('keydown', onKey, true);
+    if (e.key === 'Escape' && box.classList.contains('is-full')) { e.stopImmediatePropagation(); set(false); }
+    else if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); set(!box.classList.contains('is-full')); }
+  };
+  addEventListener('keydown', onKey, true);
+  // double-click a picture or video to go full screen
+  root.querySelector('.preview-img')?.addEventListener('dblclick', () => set(!box.classList.contains('is-full')));
+  new MutationObserver(() => { if (!root.isConnected) { document.removeEventListener('fullscreenchange', onFs); removeEventListener('keydown', onKey, true); if (document.fullscreenElement === box) document.exitFullscreen?.(); } }).observe(root.parentNode, { childList: true });
+  paint();
 }
 
 export function dl(f, url) {

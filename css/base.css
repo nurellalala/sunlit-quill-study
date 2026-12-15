@@ -390,3 +390,19 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 [hidden] { display: none !important; }
+
+/* file preview: full screen */
+.modal-head .modal-full-btn { margin-left: auto; margin-right: -0.6rem; }
+.modal.is-full {
+  position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; z-index: 10;
+}
+.modal.is-full .modal-head { padding: 0.6rem 1rem 0.5rem; padding-top: max(0.6rem, env(safe-area-inset-top)); }
+.modal.is-full .modal-foot { padding: 0.5rem 1rem; padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+.modal.is-full .modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0.5rem; }
+.modal.is-full .preview-img { max-height: 100%; max-width: 100%; margin: auto; object-fit: contain; }
+.modal.is-full .preview-pdf { flex: 1; height: auto; min-height: 0; }
+.modal.is-full .preview-text { flex: 1; max-height: none; font-size: 0.95rem; max-width: 900px; width: 100%; margin: 0 auto; }
+.modal:fullscreen { background: linear-gradient(180deg, rgb(var(--walnut-700-rgb)), rgb(var(--walnut-800-rgb))); }
+.file-preview .preview-img { cursor: zoom-in; }
+.modal.is-full .preview-img { cursor: zoom-out; }
+.modal.is-full .modal-body:has(.preview-img) { background: #14100d; border-radius: 10px; }
