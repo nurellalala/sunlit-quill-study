@@ -8,6 +8,7 @@ import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js
 import { icon } from './icons.js';
 import { navigate, current, onRoute } from './router.js';
 import * as timer from './timer.js';
+import { togglePopout, canPopout, popoutOpen } from './popout.js';
 import * as audio from './audio.js';
 import { modal, toast, confirmBox } from './ui.js';
 import { toggleScratchpad } from './scratchpad.js';
@@ -137,6 +138,10 @@ function initPeek(hud) {
 }
 
 /* ---------------- Timer drawer ---------------- */
+document.addEventListener('popout-change', () => {
+  const b = drawer?.querySelector('.dr-pop');
+  if (b) { b.classList.toggle('on', popoutOpen()); b.querySelector('span').textContent = popoutOpen() ? 'Close pop-out' : 'Pop out'; }
+});
 let drawer = null;
 
 function openTimerDrawer() {
@@ -165,7 +170,9 @@ function renderDrawer() {
   const st = timer.status();
   const book = activeBook();
   drawer.innerHTML = `
-    <header class="drawer-head"><h2>Desk Clock</h2><button class="icon-btn" data-d="close" aria-label="Close">${icon('x')}</button></header>
+    <header class="drawer-head"><h2>Desk Clock</h2>
+      ${canPopout() ? `<button class="btn btn-sm dr-pop ${popoutOpen() ? 'on' : ''}" data-d="popout" title="A small timer window that stays on top of your other apps">${icon('pip')}<span>${popoutOpen() ? 'Close pop-out' : 'Pop out'}</span></button>` : ''}
+      <button class="icon-btn" data-d="close" aria-label="Close">${icon('x')}</button></header>
     <div class="dr-modes">${Object.entries(timer.MODES).map(([k, v]) => `<button class="chip" data-d="mode" data-mode="${k}">${v}</button>`).join('')}</div>
     <div class="dr-face"><div class="dr-time">${st.text}</div><div class="dr-label">${st.label}</div>
       <div class="dr-bar"><i></i></div></div>
@@ -227,6 +234,7 @@ function onDrawerClick(e) {
   if (!b) return;
   const d = b.dataset.d;
   if (d === 'close') return closeDrawer();
+  if (d === 'popout') { togglePopout(); return; }
   if (d === 'toggle') timer.toggle();
   if (d === 'reset') timer.reset();
   if (d === 'skip') timer.skip();
