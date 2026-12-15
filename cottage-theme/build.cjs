@@ -490,50 +490,73 @@ function lockScreen(wall, dark) {
 function previewPage(phones, bg, cls = '') {
   return `<!doctype html><html><head><style>${FONT}${PREVIEW_CSS} body{width:${phones.length * 416 + 80}px;height:880px;background:${bg}}</style></head><body class="${cls}">${phones.join('')}</body></html>`;
 }
+const UI = { // plain line symbols, like the real quick panel and Settings
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  plane: '<path d="M10.5 3.5a1.5 1.5 0 0 1 3 0V9l7 4v2l-7-2v5l2 1.5V21l-3.5-1-3.5 1v-1.5l2-1.5v-5l-7 2v-2l7-4z"/>',
+  bt: '<path d="M7 7l10 10-5 4V3l5 4L7 17"/>',
+  torch: '<path d="M8 3h8v4l-2 3v11h-4V10L8 7z"/>',
+  rotate: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-2 0-3 2 0 4 0a3 3 0 0 0 3-3c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  heart: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.6A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/><rect x="5.5" y="9.5" width="8" height="5" rx="1" fill="currentColor"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+};
+const ui = (n, col, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="${col}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="color:${col}">${UI[n]}</svg>`;
 function system(dark) {
-  const T = dark
-    ? { bg: C.night0, card: '#2a3427', on: C.sage, onText: C.night0, off: '#3a4636', text: C.paper, sub: '#b9b09c', line: '#3a4636', wall: 'cottage-night', kb: 'twilight', key: 'rgba(233,223,204,.13)' }
-    : { bg: C.linen, card: C.cream, on: C.sage, onText: C.cream, off: C.paper, text: C.ink, sub: '#8a7a68', line: C.paper, wall: 'cottage', kb: 'garden', key: 'rgba(255,250,240,.78)' };
-  const ic = (n) => `<img src="${P(`icons/${dark ? 'night' : 'linen'}/${n}.png`)}" style="width:34px;height:34px">`;
-  const tile = (n, label, on) => `<div class="qt" style="background:${on ? T.on : T.off};color:${on ? T.onText : T.text}">${ic(n)}<span>${label}</span></div>`;
-  const row = (n, title, sub) => `<div class="row">${ic(n)}<div><b>${title}</b><small>${sub}</small></div></div>`;
+  const T = dark ? SYS.dark : SYS.light;
+  const tile = (n, label, sub, on) => `<div class="qt" style="background:${on ? T.on : T.off};color:${on ? T.onText : T.text}">${ui(n, on ? T.onText : T.text)}<div><b>${label}</b><small style="color:${on ? T.onText : T.sub}">${sub}</small></div></div>`;
+  const round = (n, on) => `<span style="background:${on ? T.on : T.off}">${ui(n, on ? T.onText : T.text, 20)}</span>`;
+  const row = (n, title, sub, tint) => `<div class="row"><i style="background:${tint}">${ui(n, T.iconInk, 20)}</i><div><b>${title}</b><small>${sub}</small></div></div>`;
   const keys = (s) => `<div class="kr">${[...s].map((k) => `<span>${k}</span>`).join('')}</div>`;
+  const appIcon = (n) => `<img src="${P(`icons/${dark ? 'night' : 'linen'}/${n}.png`)}" style="width:34px;height:34px">`;
   return `<!doctype html><html><head><style>${FONT}${PREVIEW_CSS}
-    body{width:1330px;height:880px;background:${dark ? '#151a13' : '#efe6d6'};color:${T.text}} .ph{background:${T.bg}}
-    .wall{position:absolute;inset:0;background-size:cover;filter:blur(12px) brightness(${dark ? 0.6 : 1.04});transform:scale(1.1)}
-    .qp{position:absolute;top:44px;left:14px;right:14px;padding:16px;border-radius:28px;background:${dark ? 'rgba(31,39,29,.84)' : 'rgba(255,250,240,.8)'}}
-    .clock{font-size:34px;padding:2px 4px 10px} .clock small{font-size:13px;font-style:italic;color:${T.sub};margin-left:8px}
-    .qg{display:grid;grid-template-columns:1fr 1fr;gap:10px} .qt{border-radius:22px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:14px}
-    .bar{height:34px;border-radius:17px;background:${T.off};margin-top:12px;position:relative;overflow:hidden}
-    .bar::after{content:'';position:absolute;left:0;top:0;bottom:0;width:62%;background:${T.on};border-radius:17px}
-    .note{margin-top:14px;border-radius:22px;background:${T.card};padding:12px 14px;font-size:13px;display:flex;gap:12px;align-items:center} .note b{display:block;font-size:14px}
+    body{width:1330px;height:880px;background:${T.page};color:${T.text}} .ph{background:${T.bg}}
+    .wall{position:absolute;inset:0;background-size:cover;filter:blur(14px) brightness(${dark ? 0.55 : 1.04});transform:scale(1.1)}
+    .qp{position:absolute;top:40px;left:12px;right:12px;padding:16px 14px;border-radius:30px;background:${T.panel}}
+    .top{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px 12px} .top b{font-size:30px;font-weight:400} .top small{font-size:13px;color:${T.sub}}
+    .rd{display:flex;justify-content:space-between;padding:0 4px 12px} .rd span{width:50px;height:50px;border-radius:50%;display:grid;place-items:center}
+    .qg{display:grid;grid-template-columns:1fr 1fr;gap:9px} .qt{border-radius:20px;padding:12px;display:flex;gap:10px;align-items:center}
+    .qt b{display:block;font-size:14px;font-weight:500} .qt small{font-size:11.5px}
+    .bar{height:36px;border-radius:18px;background:${T.off};margin-top:12px;position:relative;overflow:hidden;display:flex;align-items:center;padding-left:12px}
+    .bar::before{content:'';position:absolute;left:0;top:0;bottom:0;width:62%;background:${T.on};border-radius:18px}
+    .bar svg{position:relative}
+    .note{margin-top:10px;border-radius:22px;background:${T.card};padding:12px 14px;font-size:13px;display:flex;gap:12px;align-items:center} .note b{display:block;font-size:14px}
     .hd{padding:64px 24px 16px;font-size:34px} .hd small{display:block;font-size:13px;font-style:italic;color:${T.sub}}
     .card{margin:0 14px 12px;border-radius:24px;background:${T.card};padding:4px 0}
-    .row{display:flex;gap:14px;align-items:center;padding:10px 14px;border-bottom:1px solid ${T.line}} .row:last-child{border:0}
+    .row{display:flex;gap:14px;align-items:center;padding:11px 14px;border-bottom:1px solid ${T.line}} .row:last-child{border:0}
+    .row i{width:36px;height:36px;border-radius:12px;display:grid;place-items:center}
     .row b{display:block;font-weight:500;font-size:15px} .row small{font-size:12px;color:${T.sub}}
     .chat{padding:60px 18px 0;display:flex;flex-direction:column;gap:10px;font-size:14px}
     .bub{max-width:72%;padding:10px 14px;border-radius:20px;background:${T.card}} .me{align-self:flex-end;background:${T.on};color:${T.onText}}
     .kb{position:absolute;left:0;right:0;bottom:0;height:300px;background-size:cover;padding:14px 6px 30px}
-    .kr{display:flex;justify-content:center;gap:5px;margin-bottom:9px} .kr span{width:30px;height:44px;border-radius:9px;background:${T.key};display:grid;place-items:center;font-size:17px;box-shadow:0 1px 0 rgba(74,59,48,.15)}
+    .kr{display:flex;justify-content:center;gap:5px;margin-bottom:9px} .kr span{width:30px;height:44px;border-radius:9px;background:${T.key};display:grid;place-items:center;font-size:17px;box-shadow:0 1px 0 rgba(0,0,0,.12)}
     .sp{display:flex;gap:5px;justify-content:center} .sp span{height:44px;border-radius:9px;background:${T.key};display:grid;place-items:center;font-size:13px}
     .input{position:absolute;left:12px;right:12px;bottom:312px;border-radius:22px;background:${T.card};padding:12px 16px;font-size:14px;color:${T.sub}}
   </style></head><body>
     <div class="ph"><div class="wall" style="background-image:url(${P(`wallpapers/${T.wall}.png`)})"></div>
-      <div class="qp"><div class="clock">9:41<small>Tue 15 Dec</small></div>
-        <div class="qg">${tile('internet', 'Wi-Fi', true)}${tile('phone', 'Calls', false)}${tile('music', 'Sound', true)}${tile('weather', 'Dark mode', dark)}</div>
-        <div class="bar"></div>
-        <div class="note">${ic('calendar')}<div><b>Calendar · now</b>Literature exam in 3 days. Brew some tea.</div></div>
-        <div class="note">${ic('chat')}<div><b>Amira</b>see you at the flower market 🌼</div></div>
+      <div class="qp"><div class="top"><b>9:41</b><small>Tue 15 Dec · 86%</small></div>
+        <div class="rd">${round('bt', true)}${round('plane', false)}${round('torch', false)}${round('rotate', true)}${round('lock', false)}</div>
+        <div class="qg">${tile('wifi', 'Wi-Fi', 'Home', true)}${tile('bell', 'Sound', 'On', true)}${tile('moon', 'Dark mode', dark ? 'On' : 'Off', dark)}${tile('sun', 'Eye comfort', 'Off', false)}</div>
+        <div class="bar">${ui('sun', T.onText, 20)}</div>
+        <div class="note">${appIcon('calendar')}<div><b>Calendar · now</b>Literature exam in 3 days. Brew some tea.</div></div>
+        <div class="note">${appIcon('chat')}<div><b>Amira</b>see you at the flower market 🌸</div></div>
       </div></div>
     <div class="ph"><div class="hd">Settings<small>a quiet little corner</small></div>
-      <div class="card">${row('internet', 'Connections', 'Wi-Fi · Bluetooth')}${row('music', 'Sounds', 'Ringtone · Vibration')}${row('gallery', 'Wallpaper and style', 'Cottage theme')}</div>
-      <div class="card">${row('settings', 'Display', 'Dark mode · Font')}${row('health', 'Digital wellbeing', 'Screen time')}${row('files', 'Storage', '64 GB free')}</div></div>
-    <div class="ph"><div class="chat"><div class="bub">are we still going to the flower market?</div><div class="bub me">yes!! 10am, I’ll bring the basket</div><div class="bub">perfect, tea after 🌼</div></div>
+      <div class="card">${row('wifi', 'Connections', 'Wi-Fi · Bluetooth', T.tints[0])}${row('bell', 'Sounds and vibration', 'Ringtone · Volume', T.tints[1])}${row('palette', 'Wallpaper and style', 'Colour palette', T.tints[2])}</div>
+      <div class="card">${row('sun', 'Display', 'Dark mode · Font', T.tints[3])}${row('heart', 'Digital wellbeing', 'Screen time', T.tints[4])}${row('battery', 'Battery', '86%', T.tints[5])}</div></div>
+    <div class="ph"><div class="chat"><div class="bub">are we still going to the flower market?</div><div class="bub me">yes!! 10am, I’ll bring the basket</div><div class="bub">perfect, tea after 🌸</div></div>
       <div class="input">Message</div>
       <div class="kb" style="background-image:url(${P(`keyboard/${T.kb}.png`)})">${keys('qwertyuiop')}${keys('asdfghjkl')}${keys('⇧zxcvbnm⌫')}
         <div class="sp"><span style="width:60px">123</span><span style="width:30px">,</span><span style="width:150px">space</span><span style="width:30px">.</span><span style="width:60px">↵</span></div></div></div>
   </body></html>`;
 }
+const SYS = {
+  light: { page: '#efe6d6', bg: C.linen, panel: 'rgba(255,250,240,.86)', card: C.cream, on: C.sage, onText: C.cream, off: C.paper, text: C.ink, sub: '#8a7a68', line: C.paper, iconInk: C.ink, tints: [C.sky, C.lav, C.mint, C.butter, C.blush, C.peach], wall: 'cottage', kb: 'garden', key: 'rgba(255,250,240,.8)' },
+  dark: { page: '#151a13', bg: C.night0, panel: 'rgba(31,39,29,.88)', card: '#2a3427', on: C.sage, onText: C.night0, off: '#3a4636', text: C.paper, sub: '#b9b09c', line: '#3a4636', iconInk: C.night0, tints: [C.sky, C.lav, C.mint, C.butter, C.blush, C.peach], wall: 'cottage-night', kb: 'twilight', key: 'rgba(233,223,204,.13)' },
+};
 function sheet() {
   const names = Object.keys(ICON);
   const row = (set) => names.map((n) => `<figure><img src="${P(`icons/${set}/${n}.png`)}"><figcaption>${LABEL[n]}</figcaption></figure>`).join('');
