@@ -10,6 +10,7 @@ import { initTimer, toggle as toggleTimer } from './timer.js';
 import { initReminders } from './reminders.js';
 import { mountStudio, render as renderStudio } from './studio.js';
 import { mountMusic, render as renderMusic } from './music.js';
+import { initNowPlaying } from './nowplaying.js';
 import { mountCalendar, render as renderCalendar } from './calendar.js';
 import { mountCourses, render as renderCourses } from './courses.js';
 import { mountVault, render as renderVault } from './vault.js';
@@ -45,6 +46,7 @@ mountCalendar($('#view-calendar'));
 mountCourses($('#view-courses'));
 mountVault($('#view-vault'));
 initTimer();
+initNowPlaying();
 initReminders();
 
 const renderers = { studio: renderStudio, music: renderMusic, courses: renderCourses, calendar: renderCalendar, vault: renderVault };

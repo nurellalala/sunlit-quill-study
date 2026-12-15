@@ -18,7 +18,9 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
 - **Book Studio.** Book projects with title, tagline, synopsis, cover upload, status, word goal and progress, genres as tidy bubbles (type one and press Enter or comma), a chapter-based manuscript and a 14-day word chart.
   - **Manuscript formatting.** A toolbar for **bold**, *italic*, underline, strikethrough, headings, quotes, lists, scene breaks (✦), align left/centre/right/justify, and **left-to-right / right-to-left** paragraphs for Arabic. Arabic text uses the *Amiri* font. Pasting from Word or Google Docs keeps bold, italics and paragraphs and drops the rest. Word counts and sprints count the text only.
   - **Characters.** Role, **faith journey** (for example *The Seeker: searching for hidayah*, *The Returner: finding tawbah after a fall*, *The Steadfast: holding to istiqamah*, or write your own), traits, relationships, quote and aesthetic, plus a plot twist that is blurred as a spoiler until you click it.
-- **Playlists** (its own section in the top bar). Two sides: **Study** playlists for focus sessions and quiet time, and **Book Soundtracks**. For soundtracks, pick *All books* or one book, and group them by book, mood, character or chapter. Spotify, YouTube or SoundCloud embeds, or your own track lists (links or uploaded audio files). Music you start keeps playing while you use the rest of the app. Spotify tracks use the compact player and playlists the full one, with no black block underneath.
+- **Playlists** (its own section in the top bar). A **record shelf**: every playlist is a cover (upload your own picture, or it gets a soft colour from its mood, like gold and green for *Nasheed* or blue for *Rainy*) with a record peeking out that spins while it plays. Two tabs: **Study** and **Book Soundtracks** (pick *All books* or one book; group by book, mood, character or chapter). Tap a cover to open its page: **Play all**, **Shuffle**, the song list (drag the ⋮⋮ handle to reorder), **Add songs** (upload several audio files at once, which work offline, or paste Spotify / YouTube / .mp3 links), edit, change cover.
+  - **Now-playing bar** at the bottom of every section: play/pause, previous, next, shuffle, repeat (playlist / one song / off) and a progress bar you can tap to jump. Music keeps playing while you move around the app, and phone lock-screen and headphone buttons work for uploaded songs. Spotify / YouTube / SoundCloud links play in a small player docked in the bar, which also stays open between sections (press play inside it). In clean-desk mode the bar slides away and the music keeps going.
+  - **Focus music**: pick a playlist (on the Study tab or in the timer drawer) and it starts when a focus session or writing sprint starts and pauses on breaks.
 - **Calendar & Important Dates.**
   - Month and week views with markers for each category. Click a day to see or add items.
   - The Important Date Tracker shows live countdown badges (*Today*, *Tomorrow*, *N days*, *overdue*), tags (*Course Deadline*, *Exam*, *Book Milestone*, *Personal*), checkboxes and filters.
@@ -130,6 +132,7 @@ sunlit-quill-study/
 │   ├── fonts.css       # @font-face for the bundled fonts
 │   ├── base.css        # design tokens, typography, buttons, forms, cards, modal, toast
 │   ├── scene.css       # desk stage, clock face, cat, steam, laptop UI
+│   ├── music.css       # Playlists shelf, playlist page, now-playing bar
 │   ├── panels.css      # HUD, drawer, scratchpad, Studio, editor, Courses, schedule, Calendar, Folders
 │   └── glass.css       # glassmorphism: frosted panels and cards in light and dark mode
 └── js/
@@ -157,7 +160,10 @@ sunlit-quill-study/
     ├── google.js       # Google sign-in, Calendar sync, Drive backup, .ics export
     ├── ics.js          # import .ics / Google Calendar export .zip (no sign-in)
     ├── studio.js       # Book Studio: overview, manuscript, characters
-    ├── music.js        # Playlists section: study playlists + book soundtracks, embeds, audio player
+    ├── music.js        # Playlists section: record shelf, playlist page, add/reorder songs
+    ├── player.js       # the one music player: queue, shuffle, repeat, docked Spotify/YouTube player
+    ├── nowplaying.js   # now-playing bar + focus music (follows the Pomodoro)
+    ├── embed.js        # Spotify/YouTube/SoundCloud links → players, playlist covers
     ├── editor.js       # manuscript formatting: toolbar, commands, clean paste
     ├── courses.js      # Courses: per-course tasks, exams & deadlines, files (click to open)
     ├── schedule.js     # weekly class timetable
@@ -187,7 +193,7 @@ sunlit-quill-study/
 - **Use a different default desk picture:** replace `assets/bg/study-desk.webp` (keep the clock face and laptop screen blank) and update `SCENE_SPOTS` in `js/spots.js` (the picture's pixel size, then each spot as fractions of the picture). The easiest way to get the numbers: upload the picture in Settings, fix anything in *Adjust spots*, and copy `settings.spots.custom` from `localStorage`.
 - **Tune the detection:** `js/detect.js` joins neighbouring pixels of nearly the same colour into flat regions (outlines stop them), then picks the roundest light region as the clock, the largest four-cornered region as the screen, and the brightest light-under-a-shade spot as the lamp. The thresholds are at the top of each `find…` function.
 - **Change the look:** the palette and fonts are CSS variables at the top of `css/base.css` (the automatic theme overrides the colours).
-- **Add a new embed provider:** extend `toEmbed()` in `js/music.js`.
+- **Add a new embed provider:** extend `toEmbed()` in `js/embed.js`.
 - **Data migrations:** state is versioned (`state.version`). `merge()` in `store.js` fills in new default keys for old saves. Bump the version and transform old data there if you change shapes. (The storage key is still `sunlit-quill-study:v1`, the project's first name, so nothing is lost.)
 
 ## Browser support

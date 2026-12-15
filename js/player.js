@@ -1,0 +1,170 @@
+// One music player for the whole app: a queue built from a playlist, with play all, shuffle and
+// repeat. Uploaded songs and .mp3 links play here; a Spotify / YouTube / SoundCloud link plays in a
+// small docked player instead, which stays open while you move between sections.
+// The now-playing bar (js/nowplaying.js) and the Pomodoro hook (focus music) use this module.
+import { getState, update, byId } from './store.js';
+import { blobURL } from './db.js';
+import { toEmbed } from './embed.js';
+import { toast } from './ui.js';
+
+const audio = new Audio();
+audio.preload = 'auto';
+const listeners = new Set();
+export const onPlayer = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); };
+
+const st = { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' };
+const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)(\?|$)/i.test(u || '');
+export const isPlayable = (t) => !!(t && (t.hasAudio || t.url));
+
+const prefs = () => getState().settings.player || { shuffle: false, repeat: 'all' };
+
+export function state() {
+  const p = byId('playlists', st.plId);
+  const track = p?.tracks.find((t) => t.id === st.order[st.pos]) || null;
+  return { playlist: p || null, track, playing: st.playing, embed: st.embed, shuffle: prefs().shuffle, repeat: prefs().repeat,
+    time: audio.currentTime || 0, duration: Number.isFinite(audio.duration) ? audio.duration : 0, startedBy: st.startedBy,
+    hasNext: st.order.length > 1 || prefs().repeat !== 'off' };
+}
+
+function buildOrder(p, firstId) {
+  let ids = p.tracks.filter(isPlayable).map((t) => t.id);
+  if (prefs().shuffle) {
+    ids = ids.sort(() => Math.random() - 0.5);
+    if (firstId) ids = [firstId, ...ids.filter((x) => x !== firstId)];
+  }
+  return ids;
+}
+
+/** Play a playlist from the start, or from one track. Playlists that are only a Spotify/YouTube
+ *  link (no tracks) open that link in the docked player. */
+export async function playPlaylist(plId, trackId = null, { by = 'user' } = {}) {
+  const p = byId('playlists', plId);
+  if (!p) return;
+  st.startedBy = by;
+  const order = buildOrder(p, trackId);
+  if (!order.length) return playLink(plId);
+  st.plId = p.id;
+  st.order = order;
+  st.pos = trackId ? Math.max(0, order.indexOf(trackId)) : 0;
+  await loadCurrent(true);
+}
+
+/** Play the playlist's own Spotify / YouTube / SoundCloud link in the docked player. */
+export function playLink(plId) {
+  const p = byId('playlists', plId);
+  const emb = toEmbed(p?.embedUrl);
+  if (!emb) { toast('Add a song or a Spotify / YouTube link to play this playlist.', { kind: 'info' }); return; }
+  stopAudio();
+  Object.assign(st, { plId: p.id, order: [], pos: 0, playing: true, embed: { ...emb, title: p.name, plId: p.id } });
+  emit();
+}
+
+async function loadCurrent(autoplay) {
+  const { track, playlist } = state();
+  if (!track) return stop();
+  if (track.hasAudio || isAudioUrl(track.url)) {
+    st.embed = null;
+    audio.src = track.hasAudio ? await blobURL(`track:${track.id}`) : track.url;
+    if (autoplay) {
+      try { await audio.play(); st.playing = true; } catch { st.playing = false; toast('This song could not be played.', { kind: 'error' }); }
+    }
+    return emit();
+  }
+  // a link: embed it if we can, otherwise open it in a new tab
+  stopAudio();
+  const emb = toEmbed(track.url);
+  if (emb) { st.embed = { ...emb, title: track.title, plId: playlist.id }; st.playing = true; }
+  else { window.open(track.url, '_blank', 'noopener'); st.playing = false; }
+  emit();
+}
+
+function stopAudio() { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+
+export function toggle() {
+  if (st.embed) return; // the docked player has its own play button
+  if (!st.plId) return;
+  if (audio.paused) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
+  else { audio.pause(); st.playing = false; emit(); }
+}
+export function pause() {
+  if (st.embed) { closeEmbed(); return; } // stopping a docked player = closing it
+  if (!audio.paused) { audio.pause(); st.playing = false; emit(); }
+}
+export function resume() { if (st.plId && !st.embed && audio.paused && audio.src) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {}); }
+
+export function next(auto = false) {
+  if (!st.order.length) return;
+  const rep = prefs().repeat;
+  if (auto && rep === 'one') { audio.currentTime = 0; audio.play(); return; }
+  if (st.pos < st.order.length - 1) st.pos++;
+  else if (rep === 'all' || !auto) st.pos = 0;
+  else { st.playing = false; return emit(); }
+  loadCurrent(true);
+}
+export function prev() {
+  if (!st.order.length) return;
+  if (audio.currentTime > 4) { audio.currentTime = 0; return; }
+  st.pos = (st.pos - 1 + st.order.length) % st.order.length;
+  loadCurrent(true);
+}
+export function seek(frac) { if (audio.duration) audio.currentTime = frac * audio.duration; }
+
+export function setShuffle(on) {
+  update((s) => (s.settings.player = { ...prefs(), shuffle: on }), { silent: true });
+  const p = byId('playlists', st.plId);
+  if (p && st.order.length) { const cur = st.order[st.pos]; st.order = buildOrder(p, cur); st.pos = Math.max(0, st.order.indexOf(cur)); }
+  emit();
+}
+export function cycleRepeat() {
+  const order = ['all', 'one', 'off'];
+  const r = order[(order.indexOf(prefs().repeat) + 1) % order.length];
+  update((s) => (s.settings.player = { ...prefs(), repeat: r }), { silent: true });
+  emit();
+}
+
+export function closeEmbed() {
+  st.embed = null;
+  if (!st.order.length) { st.plId = null; }
+  st.playing = !audio.paused;
+  emit();
+}
+export function stop() {
+  stopAudio();
+  Object.assign(st, { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' });
+  emit();
+}
+
+/** Keep the queue in step after a playlist is edited (tracks removed or reordered). */
+export function playlistChanged(plId) {
+  if (st.plId !== plId) return;
+  const p = byId('playlists', plId);
+  if (!p) return stop();
+  const cur = st.order[st.pos];
+  const ids = new Set(p.tracks.filter(isPlayable).map((t) => t.id));
+  if (cur && !ids.has(cur)) return stop();
+  st.order = prefs().shuffle ? st.order.filter((id) => ids.has(id)).concat([...ids].filter((id) => !st.order.includes(id))) : [...ids];
+  st.pos = Math.max(0, st.order.indexOf(cur));
+  emit();
+}
+
+audio.addEventListener('ended', () => next(true));
+audio.addEventListener('pause', () => { if (st.playing && !st.embed) { st.playing = false; emit(); } });
+audio.addEventListener('play', () => { if (!st.playing) { st.playing = true; emit(); } });
+let lastT = 0;
+audio.addEventListener('timeupdate', () => { if (Math.abs(audio.currentTime - lastT) >= 0.5) { lastT = audio.currentTime; listeners.forEach((fn) => fn(state())); } });
+
+/* lock-screen / headphone controls on phones and computers */
+function mediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const { track, playlist } = state();
+  if (!track || st.embed) { navigator.mediaSession.metadata = null; return; }
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.artist || '', album: playlist?.name || 'nurel’s nook' });
+    navigator.mediaSession.playbackState = st.playing ? 'playing' : 'paused';
+    navigator.mediaSession.setActionHandler('play', resume);
+    navigator.mediaSession.setActionHandler('pause', pause);
+    navigator.mediaSession.setActionHandler('nexttrack', () => next());
+    navigator.mediaSession.setActionHandler('previoustrack', prev);
+  } catch { /* older browsers */ }
+}

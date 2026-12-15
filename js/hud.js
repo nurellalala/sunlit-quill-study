@@ -188,6 +188,11 @@ function renderDrawer() {
       <button class="btn btn-sm btn-ghost" data-d="testchime">${icon('bell')} Preview chime</button>
     </section>
 
+    <section class="dr-sec"><h3>Focus music</h3>
+      <label class="field"><span>Plays when focus starts${s.settings.focusMusic?.pauseOnBreak === false ? '' : ', pauses on breaks'}</span><select class="input sm" name="focusPl"><option value="">Off</option>${s.playlists.map((p) => `<option value="${p.id}" ${p.id === s.settings.focusMusic?.plId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <button class="link-btn" data-d="playlists">Manage playlists</button>
+    </section>
+
     <section class="dr-sec"><h3>Writing sprint</h3>
       <p class="muted small">Words you type in the Manuscript editor are counted automatically; add paper words at the end.</p>
       <label class="field"><span>Book</span><select class="input sm" name="sprintBook">${s.books.map((b) => `<option value="${b.id}" ${b.id === book?.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('') || '<option value="">(no books yet)</option>'}</select></label>
@@ -225,6 +230,7 @@ function onDrawerClick(e) {
   if (d === 'skip') timer.skip();
   if (d === 'mode') timer.setMode(b.dataset.mode);
   if (d === 'testchime') audio.chime();
+  if (d === 'playlists') { closeDrawer(); return navigate('music'); }
   if (d === 'preset') {
     const p = b.dataset.p;
     if (p === 'custom') timer.applyPreset('custom', readCustom());
@@ -247,6 +253,7 @@ function readCustom() {
 
 function onDrawerChange(e) {
   const name = e.target.name;
+  if (name === 'focusPl') return update((s) => (s.settings.focusMusic = { pauseOnBreak: true, ...s.settings.focusMusic, plId: e.target.value }));
   if (['focusMin', 'breakMin', 'longBreakMin', 'longEvery'].includes(name)) {
     timer.applyPreset('custom', readCustom());
     renderDrawer();

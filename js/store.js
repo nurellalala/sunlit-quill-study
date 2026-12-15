@@ -50,6 +50,8 @@ function defaults() {
       google: { clientId: '', connectedOnce: false }, // Google Calendar + Drive (js/google.js)
       mode: 'auto', // 'light' | 'dark' | 'auto' (follow the device)
       textSize: 100, // % of normal; each device/copy keeps its own
+      focusMusic: { plId: '', pauseOnBreak: true }, // playlist that starts with focus sessions (js/nowplaying.js)
+      player: { shuffle: false, repeat: 'all' },
       themeStrength: 'rich', // 'soft' | 'rich' | 'vivid': how strongly the picture's colours tint the app
       theme: null, // { h, s, h2, s2 } read from the picture by js/theme.js
       themeKey: null, // which picture `theme` was read from (see js/background.js)
