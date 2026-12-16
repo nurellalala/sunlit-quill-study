@@ -119,7 +119,7 @@ function seed(s) {
   const isolde = uid(), corvin = uid();
   s.characters.push(
     {
-      id: isolde, bookId, name: 'Isolde Vane', role: 'Protagonist', archetype: 'The Steadfast: holding to istiqamah',
+      id: isolde, bookId, name: 'Isolde Vane', role: 'Protagonist',
       traits: ['meticulous', 'quietly stubborn', 'afraid of forgetting'],
       relationships: 'Apprentice to Corvin Hale; estranged from her sister Mara.',
       quote: 'Every book remembers who opened it last.',
@@ -128,7 +128,7 @@ function seed(s) {
       spoiler: true, color: '#6cb89a',
     },
     {
-      id: corvin, bookId, name: 'Corvin Hale', role: 'Mentor', archetype: 'The Mentor: a murabbi who guides',
+      id: corvin, bookId, name: 'Corvin Hale', role: 'Mentor',
       traits: ['charming', 'evasive', 'collects pocket watches'],
       relationships: 'Head Archivist; knows more about Isolde’s past than he admits.',
       quote: 'A closed book is still a story. It is simply a patient one.',

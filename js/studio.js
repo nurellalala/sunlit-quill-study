@@ -12,21 +12,6 @@ const TABS = [['overview', 'Overview', 'book'], ['manuscript', 'Manuscript', 'qu
 
 let root;
 
-/** Faith journeys for characters in Islamic fiction (stored in the old `archetype` field). */
-const JOURNEYS = [
-  'The Seeker: searching for hidayah',
-  'The Returner: finding tawbah after a fall',
-  'The Steadfast: holding to istiqamah',
-  'The Patient: tested and keeping sabr',
-  'The Grateful: living with shukr',
-  'The Doubter: wrestling with questions',
-  'The Mentor: a murabbi who guides',
-  'The Revert: newly embracing Islam',
-  'The Wanderer: drifting from the deen',
-  'The Protector: guarding family and honour',
-  'The Tempter: whispering towards wrong',
-  'The Hypocrite: faith only on the surface',
-];
 const ui = { chapterId: null, roleFilter: 'All', revealAll: false, revealed: new Set() };
 
 export function mountStudio(el) {
@@ -294,7 +279,7 @@ function charCard(c) {
   const hidden = c.spoiler && !ui.revealAll && !ui.revealed.has(c.id);
   return `<article class="char-card card-parchment" style="--accent:${esc(c.color || '#c9a25e')}">
     <header><div class="char-avatar">${esc((c.name || '?').split(' ').map((p) => p[0]).join('').slice(0, 2))}</div>
-      <div><h3>${esc(c.name)}</h3><p><span class="badge brass">${esc(c.role)}</span>${c.archetype ? ` <span class="muted small">${esc(c.archetype)}</span>` : ''}</p></div>
+      <div><h3>${esc(c.name)}</h3><p><span class="badge brass">${esc(c.role)}</span></p></div>
       <div class="card-tools"><button class="icon-btn sm" data-a="editChar" data-id="${c.id}" aria-label="Edit">${icon('edit')}</button>
       <button class="icon-btn sm" data-a="delChar" data-id="${c.id}" aria-label="Delete">${icon('trash')}</button></div></header>
     ${c.traits?.length ? `<div class="chip-row tight">${c.traits.map((t) => `<span class="badge emerald">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -310,16 +295,13 @@ function charCard(c) {
 function charModal(c) {
   const b = book();
   const isNew = !c;
-  c = c || { id: uid(), bookId: b.id, name: '', role: 'Protagonist', archetype: '', traits: [], relationships: '', quote: '', aesthetic: '', twist: '', spoiler: true, color: '#6cb89a' };
+  c = c || { id: uid(), bookId: b.id, name: '', role: 'Protagonist', traits: [], relationships: '', quote: '', aesthetic: '', twist: '', spoiler: true, color: '#6cb89a' };
   modal({
     title: isNew ? 'New character' : `Edit ${c.name}`,
     wide: true,
     body: `<div class="form-grid">
       <label class="field"><span>Name</span><input class="input" name="name" value="${esc(c.name)}" autofocus></label>
       <label class="field"><span>Role</span><select class="input" name="role">${ROLES.map((r) => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <label class="field"><span>Faith journey</span><input class="input" name="archetype" list="journey-list" value="${esc(c.archetype)}" placeholder="Pick one or write your own…">
-        <datalist id="journey-list">${JOURNEYS.map((j) => `<option value="${esc(j)}">`).join('')}</datalist>
-        <small class="muted">Where they stand with their faith, or the change they go through.</small></label>
       <label class="field"><span>Accent colour</span><input class="input" type="color" name="color" value="${esc(c.color)}"></label>
       <label class="field span2"><span>Traits (comma-separated)</span><input class="input" name="traits" value="${esc(c.traits.join(', '))}"></label>
       <label class="field span2"><span>Relationships</span><textarea class="input" rows="2" name="relationships">${esc(c.relationships)}</textarea></label>
