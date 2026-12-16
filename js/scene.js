@@ -235,7 +235,7 @@ function catSpots(sp) {
   if (!home) return [];
   if (!getState().settings.customBg) {
     // the study desk, picked by hand: plan note, in front of the books, on the keyboard, by the pencil
-    return [home, { x: 0.255, y: 0.485, w: 0.14 }, { x: 0.715, y: 0.585, w: 0.14 }, { x: 0.655, y: 0.72, w: 0.165 }];
+    return [home, { x: 0.25, y: 0.465, w: 0.16 }, { x: 0.685, y: 0.565, w: 0.16 }, { x: 0.645, y: 0.7, w: 0.185 }];
   }
   // another picture: along the same edge of the desk, away from the laptop screen
   const h = (w) => (w * CAT_RATIO * sp.iw) / sp.ih;

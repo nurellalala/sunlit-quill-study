@@ -81,10 +81,10 @@ body[data-lamp='off'] .scene-vignette { background: radial-gradient(120% 95% at 
    Poses stand on the bottom edge of the curled cat, centred; widths keep every pose at the same scale. */
 .cat-poses { position: absolute; inset: 0; pointer-events: none; transform: scaleX(var(--dir, 1)); }
 .cp { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); height: auto; opacity: 0; pointer-events: none; }
-.cp-walk1, .cp-walk2, .cp-walk3, .cp-walk4 { width: 86%; }
-.cp-stand { width: 87.5%; }
-.cp-stretch { width: 97.3%; }
-.cp-sit { width: 55.6%; }
+.cp-walk1, .cp-walk2, .cp-walk3, .cp-walk4 { width: 112%; }
+.cp-stand { width: 113.9%; }
+.cp-stretch { width: 126.7%; }
+.cp-sit { width: 72.4%; }
 .desk-cat[data-pose] .cat-breath { opacity: 0; animation: none; }
 .desk-cat[data-pose="walk1"] .cp-walk1, .desk-cat[data-pose="walk2"] .cp-walk2, .desk-cat[data-pose="walk3"] .cp-walk3, .desk-cat[data-pose="walk4"] .cp-walk4,
 .desk-cat[data-pose="stand"] .cp-stand, .desk-cat[data-pose="stretch"] .cp-stretch, .desk-cat[data-pose="sit"] .cp-sit { opacity: 1; }
