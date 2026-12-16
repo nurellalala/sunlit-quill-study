@@ -48,7 +48,8 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
       api.createController(holder, { uri: `spotify:${m[1]}:${m[2]}`, width: '100%', height: height || (tall ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact) }, (c) => {
         let playNext = autoplay;           // play as soon as the (next) song is ready
         let seekOnPlay = +emb.startAt || 0; // carry on from this second after a page refresh
-        let lastPos = 0, lastAt = 0, dur = 0, ended = false, pos = seekOnPlay * 1000;
+        let lastPos = 0, lastAt = 0, dur = 0, ended = false, pos = seekOnPlay * 1000, endTimer = 0;
+        const finish = () => { clearTimeout(endTimer); if (ended) return; ended = true; lastPos = 0; lastAt = 0; onEnded(); };
         Object.assign(ctl, {
           controllable: true,
           play: () => c.resume ? c.resume() : c.play(),
@@ -59,14 +60,14 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
           load: (next, play = true) => {
             const n = /\/embed\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(next.src);
             if (!n) return false;
-            lastPos = 0; lastAt = 0; dur = 0; ended = false; pos = 0; seekOnPlay = 0;
+            clearTimeout(endTimer); lastPos = 0; lastAt = 0; dur = 0; ended = false; pos = 0; seekOnPlay = 0;
             playNext = play;
             c.loadUri(`spotify:${n[1]}:${n[2]}`);
             if (play) setTimeout(() => { if (playNext) { playNext = false; c.play(); } }, 1500);
             return true;
           },
           setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
-          destroy: () => { dead(); try { c.destroy(); } catch {} box.innerHTML = ''; },
+          destroy: () => { dead(); clearTimeout(endTimer); try { c.destroy(); } catch {} box.innerHTML = ''; },
         });
         c.addListener('ready', () => { if (playNext) { playNext = false; c.play(); } onReady(ctl); });
         // A song that played to its end. Spotify only says "paused" at the end, and a hidden tab gets
@@ -80,11 +81,16 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
             playNext = false;
             if (seekOnPlay) { const t = seekOnPlay; seekOnPlay = 0; if (t * 1000 < dur - 3000) c.seek(t); }
             lastPos = position; lastAt = Date.now(); ended = false;
+            // In a hidden tab Spotify may not report the end until the tab is shown again, so the app keeps
+            // its own clock: when the song should be over, the next one starts (a pause cancels it).
+            clearTimeout(endTimer);
+            if (dur > position) endTimer = setTimeout(finish, dur - position + 1200);
             return;
           }
+          clearTimeout(endTimer);
           const projected = lastAt ? lastPos + (Date.now() - lastAt) : 0;
           if (!ended && dur > 0 && lastAt && (projected >= dur - 3000 || (position === 0 && lastPos >= dur - 15000))) {
-            ended = true; lastPos = 0; lastAt = 0; onEnded();
+            finish();
           }
         });
       });

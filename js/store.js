@@ -71,6 +71,7 @@ function defaults() {
     courses: [],
     tasks: [],
     classes: [], // weekly timetable, see js/schedule.js
+    googleCalendars: [], // the Google calendars those events came from: { id, name, color }
     googleEvents: [], // read-only copy of Google Calendar events (js/google.js)
     folders: [],
     files: [],
@@ -216,13 +217,36 @@ function seed(s) {
   return s;
 }
 
+/* Deleting a course or book takes everything that belongs to it along (its folder is kept elsewhere). */
+export function forgetCourse(s, id) {
+  s.courses = s.courses.filter((x) => x.id !== id);
+  s.classes = s.classes.filter((x) => x.courseId !== id);
+  s.tasks = s.tasks.filter((t) => t.courseId !== id);
+  s.events = s.events.filter((ev) => ev.courseId !== id);
+  (s.studyLog || []).forEach((l) => { if (l.courseId === id) l.courseId = ''; }); // the hours you studied still count, as general study
+  if (s.settings.studyCourse === id) s.settings.studyCourse = '';
+}
+export function forgetBook(s, id) {
+  s.characters = s.characters.filter((c) => c.bookId !== id);
+  s.events = s.events.filter((ev) => ev.bookId !== id);
+}
+/* Things left behind by a course or book deleted before this was done. */
+function prune(s) {
+  const courses = new Set(s.courses.map((c) => c.id)), books = new Set(s.books.map((b) => b.id));
+  s.tasks = s.tasks.filter((t) => !t.courseId || courses.has(t.courseId));
+  s.classes = s.classes.filter((c) => !c.courseId || courses.has(c.courseId));
+  s.events = s.events.filter((e) => (!e.courseId || courses.has(e.courseId)) && (!e.bookId || books.has(e.bookId)));
+  s.characters = s.characters.filter((c) => !c.bookId || books.has(c.bookId));
+  return s;
+}
+
 function merge(base, saved) {
   const out = { ...base, ...saved };
   out.settings = { ...base.settings, ...(saved.settings || {}) };
   delete out.settings.bgMode; delete out.settings.sceneV; // old library backgrounds are gone: everyone gets a desk picture
   out.timer = { ...base.timer, ...(saved.timer || {}) };
   for (const k of Object.keys(base)) if (Array.isArray(base[k]) && !Array.isArray(out[k])) out[k] = [];
-  return out;
+  return prune(out);
 }
 
 let state;

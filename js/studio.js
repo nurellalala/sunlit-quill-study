@@ -1,5 +1,5 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
-import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor } from './store.js';
+import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor, forgetBook } from './store.js';
 import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate } from './util.js';
 import { icon } from './icons.js';
@@ -431,11 +431,11 @@ function newBook() {
 }
 
 async function deleteBook(b) {
-  if (!(await confirmBox(`Delete “${b.title}”, its chapters, characters and soundtrack playlists? Files in its folder are kept as a custom folder.`))) return;
+  if (!(await confirmBox(`Delete “${b.title}”, its chapters, characters, dates and soundtrack playlists? Files in its folder are kept as a custom folder.`))) return;
   if (b.hasCover) delBlob(`cover:${b.id}`);
   update((s) => {
     s.books = s.books.filter((x) => x.id !== b.id);
-    s.characters = s.characters.filter((c) => c.bookId !== b.id);
+    forgetBook(s, b.id);
     s.playlists = s.playlists.filter((p) => !(p.type === 'soundtrack' && p.bookId === b.id));
     const f = s.folders.find((x) => x.kind === 'book' && x.refId === b.id);
     if (f) { f.kind = 'custom'; f.name = `${b.title} (archived)`; f.refId = null; }

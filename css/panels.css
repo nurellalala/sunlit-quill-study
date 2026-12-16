@@ -569,8 +569,8 @@ blockquote { margin: 0.2rem 0; padding: 0.3rem 0 0.3rem 0.9rem; border-left: 3px
 .swatches .sw-sep { width: 1px; height: 18px; margin: 0 4px; background: rgba(255, 255, 255, 0.3); }
 .swatches i.pic { border-radius: 6px; }
 /* Google Calendar events */
-.pill.gev { border-style: dashed; }
-a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
+/* Google events look like your own dates, in their Google calendar colour */
+a.wev.gev { text-decoration: none; color: inherit; }
 .gev-row .ag-main { text-decoration: none; color: inherit; }
 .g-badge { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #4285f4; color: #fff; font: 700 0.75rem var(--f-sans); flex: none; }
 .g-steps { margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; line-height: 1.6; }
@@ -849,3 +849,12 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .pd-check span { position: absolute; inset: 0; border-radius: 5px; border: 1.5px solid var(--brass); }
 .pd-check input:checked + span { background: var(--brass); }
 .pd-check input:focus-visible + span { outline: 2px solid var(--on-glass); outline-offset: 1px; }
+/* Hijri dates */
+.hj-line { display: flex; align-items: center; gap: 0.6rem; margin: 0.15rem 0 0; font: 600 0.85rem var(--f-display); color: var(--on-glass-2); flex-wrap: wrap; }
+.hj-select { background: transparent; border: 1px solid rgba(var(--brass-rgb), 0.35); border-radius: 999px; color: inherit; font: 500 0.72rem var(--f-sans); padding: 0.15rem 0.5rem; cursor: pointer; }
+.hj-select option { color: #2b1d16; }
+.day .hj { position: absolute; top: 0.45rem; right: 0.5rem; font: 500 0.68rem/1.2 var(--f-sans); color: var(--brass-deep); opacity: 0.85; pointer-events: none; max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day .hj.hj-first { font-weight: 700; opacity: 1; }
+:root:not([data-mode='light']) .day .hj { color: var(--brass-2); }
+.hj-w { display: block; font: 500 0.66rem var(--f-sans); opacity: 0.75; }
+.hj-ag { display: block; font: 500 0.75rem var(--f-sans); opacity: 0.75; margin-top: 0.1rem; }

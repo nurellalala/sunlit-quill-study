@@ -13,7 +13,7 @@ import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
 
 const SCOPES = {
-  calendar: 'https://www.googleapis.com/auth/calendar.events email',
+  calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly email', // .readonly: to see every calendar you have, not only the main one
   drive: 'https://www.googleapis.com/auth/drive.appdata email',
 };
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -163,30 +163,65 @@ async function pushEvents() {
   return n;
 }
 
-/** Bring in Google Calendar events from a month ago to four months ahead (shown, not edited). */
+/* Google's own event colours (an event can have one instead of its calendar's colour) */
+const EVENT_COLORS = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
+const CAL_LIST = 'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&maxResults=250';
+
+/** Every calendar ticked in Google Calendar (your own, course ones, birthdays, holidays…).
+ *  Falls back to the main calendar if the permission to see the list wasn't given. */
+async function calendars() {
+  if (!isConnected('calendar')) await connect('calendar');
+  const r = await fetch(CAL_LIST, { headers: { Authorization: `Bearer ${tokens.calendar.value}` } });
+  if (!r.ok) return { list: [{ id: 'primary', name: 'Google Calendar', color: '#4285f4' }], limited: true };
+  const j = await r.json();
+  const list = (j.items || []).filter((c) => c.selected !== false && !c.hidden && !c.deleted)
+    .map((c) => ({ id: c.id, name: c.summaryOverride || (c.primary ? accountOf('calendar') || c.summary : c.summary) || 'Calendar', color: c.backgroundColor || '#4285f4', primary: !!c.primary }));
+  return { list: list.length ? list : [{ id: 'primary', name: 'Google Calendar', color: '#4285f4' }], limited: false };
+}
+
+/** Bring in Google Calendar events from two months ago to eight months ahead (shown, not edited). */
 async function pullEvents() {
-  const params = new URLSearchParams({
-    timeMin: addDays(new Date(), -31).toISOString(),
-    timeMax: addDays(new Date(), 122).toISOString(),
-    singleEvents: 'true', orderBy: 'startTime', maxResults: '500',
+  const { list, limited } = await calendars();
+  const events = [];
+  for (const cal of list) {
+    let page = '';
+    do {
+      const params = new URLSearchParams({
+        timeMin: addDays(new Date(), -62).toISOString(),
+        timeMax: addDays(new Date(), 245).toISOString(),
+        singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', ...(page ? { pageToken: page } : {}),
+      });
+      let data;
+      try { data = await api('calendar', `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events?${params}`); }
+      catch (e) { if (cal.id === 'primary' || cal.primary) throw e; break; } // one calendar that can't be read doesn't stop the rest
+      page = data.nextPageToken || '';
+      for (const g of data.items || []) {
+        if (g.status === 'cancelled' || g.extendedProperties?.private?.nookId) continue; // skip the app's own dates
+        const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
+        const date = dt ? ymd(dt) : g.start?.date;
+        if (!date) continue;
+        // last day it covers (Google's all-day end date is the day after; a timed end at midnight belongs to the day before)
+        const last = g.end?.dateTime ? ymd(new Date(new Date(g.end.dateTime).getTime() - 1)) : g.end?.date ? ymd(addDays(parseYmd(g.end.date), -1)) : '';
+        events.push({
+          id: `${cal.id}|${g.id}`, title: g.summary || '(no title)', link: g.htmlLink || '',
+          date, time: dt ? hhmm(dt) : '',
+          endTime: dt && g.end?.dateTime ? hhmm(new Date(g.end.dateTime)) : '',
+          endDate: last > date ? last : '',
+          color: EVENT_COLORS[g.colorId] || cal.color, cal: cal.name,
+        });
+      }
+    } while (page);
+  }
+  update((s) => {
+    s.googleEvents = events;
+    s.googleCalendars = list.map(({ id, name, color }) => ({ id, name, color }));
+    s.settings.google = { ...(s.settings.google || {}), lastSync: Date.now() };
   });
-  const data = await api('calendar', `${CAL}?${params}`);
-  const events = (data.items || [])
-    .filter((g) => g.status !== 'cancelled' && !g.extendedProperties?.private?.nookId) // skip the app's own dates
-    .map((g) => {
-      const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
-      const date = dt ? ymd(dt) : g.start?.date;
-      // last day it covers (Google's all-day end date is the day after; a timed end at midnight belongs to the day before)
-      const last = g.end?.dateTime ? ymd(new Date(new Date(g.end.dateTime).getTime() - 1)) : g.end?.date ? ymd(addDays(parseYmd(g.end.date), -1)) : '';
-      return {
-        id: g.id, title: g.summary || '(no title)', link: g.htmlLink || '',
-        date, time: dt ? hhmm(dt) : '',
-        endTime: dt && g.end?.dateTime ? hhmm(new Date(g.end.dateTime)) : '',
-        endDate: last > date ? last : '',
-      };
-    })
-    .filter((g) => g.date);
-  update((s) => { s.googleEvents = events; s.settings.google = { ...(s.settings.google || {}), lastSync: Date.now() }; });
+  if (limited) {
+    setCfg({ calendarConsent: true }, true);
+    tokens.calendar = null; // the next Sync asks Google again, for the missing permission
+    toast('Only your main Google calendar came in. To bring in the others too (courses, birthdays, holidays…), press Sync Google again and allow “See all your calendars” on Google’s screen.', { kind: 'info', timeout: 9000 });
+  }
   return events.length;
 }
 

@@ -1,6 +1,6 @@
 // Courses: one page per course with its tasks, upcoming dates (exams, deadlines) and files.
 // Route: #/courses/<courseId>. Files live in the course's folder (see js/vault.js); click one to open it.
-import { getState, update, subscribe, byId, folderFor, ensureFolder } from './store.js';
+import { getState, update, subscribe, byId, folderFor, ensureFolder, forgetCourse } from './store.js';
 import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtTimeRange, fmtBytes, ymd } from './util.js';
 import { icon } from './icons.js';
 import { toast, confirmBox, formData } from './ui.js';
@@ -196,12 +196,9 @@ async function onClick(e) {
     case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id), el.dataset.sem != null ? { semesterId: el.dataset.sem } : {});
     case 'editCourse': return courseModal(c);
     case 'delCourse': {
-      if (!(await confirmBox(`Delete ${c.name} and its tasks? Its folder and files are kept as a custom folder.`))) return;
+      if (!(await confirmBox(`Delete ${c.name} with its classes, tasks and dates? Its folder and files are kept as a custom folder.`))) return;
       update((s) => {
-        s.courses = s.courses.filter((x) => x.id !== c.id);
-        s.classes = s.classes.filter((x) => x.courseId !== c.id);
-        s.tasks = s.tasks.filter((t) => t.courseId !== c.id);
-        s.events.forEach((ev) => { if (ev.courseId === c.id) ev.courseId = ''; });
+        forgetCourse(s, c.id);
         const f = s.folders.find((x) => x.kind === 'course' && x.refId === c.id);
         if (f) { f.kind = 'custom'; f.refId = null; f.name = c.name; }
       });
