@@ -168,16 +168,24 @@ async function mountSdk(box, ctl, trackId, emb, { autoplay, onState, onReady, on
   if (ctl.dead) return;
   let cur = trackId, started = false, ended = false, pos = (+emb.startAt || 0) * 1000, dur = 0, lastPos = 0, endTimer = 0, at = 0, playing = false;
   const finish = () => { clearTimeout(endTimer); if (ended || ctl.dead) return; ended = true; onEnded(); };
-  const start = async (id, ms) => { if (id !== cur) dur = 0; cur = id; ended = false; started = true; lastPos = 0; pos = ms; at = Date.now(); await playOnPlayer(deviceId, id, ms); };
+  const start = async (id, ms) => { if (id !== cur) dur = 0; cur = id; ended = false; started = true; lastPos = 0; playAt = 0; pos = ms; at = Date.now(); await playOnPlayer(deviceId, id, ms); };
+  let playAt = 0; // when the last "playing" report came: Spotify reports changes only, not progress
   const onChange = (st) => {
     if (!st || ctl.dead) return;
     const id = st.track_window?.current_track?.id;
-    if (id && id !== cur && !st.track_window?.current_track?.linked_from?.id) return; // another song's leftovers
+    if (id && id !== cur && !st.track_window?.current_track?.linked_from?.id) return; // another song (e.g. Spotify's autoplay after ours ended): our clock handles it
     pos = st.position; dur = st.duration || dur; at = Date.now(); playing = !st.paused;
     onState(!st.paused);
+    if (!st.paused) {
+      lastPos = pos; playAt = Date.now();
+      clearTimeout(endTimer);
+      if (dur > pos) endTimer = setTimeout(finish, dur - pos + 1500); // the song should be over by then
+      return;
+    }
+    // paused: at the end of the song (Spotify jumps back to 0), or you pressed pause
+    const projected = playAt ? lastPos + (Date.now() - playAt) : 0;
+    if (started && dur && (pos >= dur - 1500 || (pos === 0 && projected >= dur - 5000))) { finish(); return; }
     clearTimeout(endTimer);
-    if (!st.paused) { lastPos = pos; if (dur > pos) endTimer = setTimeout(finish, dur - pos + 1500); return; }
-    if (started && pos === 0 && lastPos >= dur - 5000) finish(); // played to the end
   };
   player.addListener('player_state_changed', onChange);
   Object.assign(ctl, {
