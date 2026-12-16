@@ -1079,3 +1079,7 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .shelf-row::before { bottom: 0; height: 18px; background: linear-gradient(0deg, rgba(60, 35, 20, 0.22), transparent); }
 .shelf-row { margin-bottom: calc(2.4rem + 1.5vw); }
 .bookend { background: linear-gradient(90deg, #c49a6c, #e8c99a 55%, #b88b5c); box-shadow: inset 0 0 0 1px rgba(201, 160, 80, 0.7), 2px 0 6px rgba(0, 0, 0, 0.25); }
+/* painted wooden uprights at both ends of each shelf */
+.shelf-row { padding: 0 2.6rem; }
+.post { position: absolute; top: -14px; bottom: -22px; aspect-ratio: 137 / 1841; background: url('../assets/spines/post.webp') center / 100% 100% no-repeat; z-index: 2; filter: drop-shadow(2px 4px 5px rgba(0, 0, 0, 0.28)); pointer-events: none; }
+.post.l { left: 2px; } .post.r { right: 2px; }
