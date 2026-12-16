@@ -67,8 +67,15 @@ export async function connect(kind, { chooseAccount = false } = {}) {
       callback: (r) => (r.error ? rej(new Error(r.error_description || r.error)) : res(r)),
       error_callback: (e) => rej(new Error(e.message || e.type || 'Sign-in was closed.')),
     });
-    tc.requestAccessToken({ prompt: chooseAccount || !last ? 'select_account consent' : '' });
+    tc.requestAccessToken({ prompt: chooseAccount || !last ? 'select_account consent' : cfg()[`${kind}Consent`] ? 'consent' : '' });
   });
+  // Google's consent screen has a tick box per permission; signing in with it unticked gives a token that can't do anything
+  if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPES[kind].split(' ')[0])) {
+    tokens[kind] = null;
+    setCfg({ [`${kind}Consent`]: true }, true);
+    throw new Error(missingScope(kind));
+  }
+  setCfg({ [`${kind}Consent`]: false }, true);
   tokens[kind] = { value: resp.access_token, expires: Date.now() + (resp.expires_in || 3600) * 1000 };
   let email = last;
   try {
@@ -78,6 +85,8 @@ export async function connect(kind, { chooseAccount = false } = {}) {
   setCfg({ [`${kind}Email`]: email });
   return email;
 }
+
+const missingScope = (kind) => `Google didn’t give permission ${kind === 'calendar' ? 'to see and edit your calendar events' : 'to use the app’s own folder in your Drive'}. Press Connect ${kind === 'calendar' ? 'Calendar' : 'Drive'} again and, on Google’s screen, tick the box for it (or “Select all”) before Continue.`;
 
 export function disconnect(kind) {
   const t = tokens[kind];
@@ -91,6 +100,14 @@ async function api(kind, url, opts = {}) {
   if (!isConnected(kind)) await connect(kind);
   const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${tokens[kind].value}`, ...(opts.headers || {}) } });
   if (res.status === 401) { tokens[kind] = null; throw new Error('Google sign-in expired. Press Connect again.'); }
+  if (res.status === 403) {
+    const body = await res.clone().json().catch(() => ({}));
+    if (/insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(JSON.stringify(body))) {
+      tokens[kind] = null;
+      setCfg({ [`${kind}Consent`]: true }, true);
+      throw new Error(missingScope(kind));
+    }
+  }
   if (!res.ok) {
     let msg = `${res.status}`;
     try { msg = (await res.json()).error?.message || msg; } catch { /* not JSON */ }
