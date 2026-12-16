@@ -52,11 +52,14 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
         let playNext = autoplay;           // play as soon as the (next) song is ready
         let seekOnPlay = +emb.startAt || 0; // carry on from this second after a page refresh
         let lastPos = 0, lastAt = 0, dur = 0, ended = false, pos = seekOnPlay * 1000, endTimer = 0;
+        let want = `spotify:${m[1]}:${m[2]}`, wantAt = Date.now(), tries = []; // the song we asked for: updates about the old one are ignored
+        // Spotify can drop the first "play" while a new song is still loading, so ask again until it really plays
+        const keepTrying = () => { tries.forEach(clearTimeout); tries = [1200, 2600, 4500, 7000].map((t) => setTimeout(() => { if (playNext && !ctl.dead) c.play(); }, t)); };
         const finish = () => { clearTimeout(endTimer); if (ended) return; ended = true; lastPos = 0; lastAt = 0; onEnded(); };
         Object.assign(ctl, {
           controllable: true,
           play: () => c.resume ? c.resume() : c.play(),
-          pause: () => c.pause(),
+          pause: () => { playNext = false; tries.forEach(clearTimeout); c.pause(); },
           toggle: () => c.togglePlay(),
           time: () => pos / 1000,
           // the next song in the same player: a hidden tab keeps the permission to play, a new player wouldn't
@@ -65,23 +68,26 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
             if (!n) return false;
             clearTimeout(endTimer); lastPos = 0; lastAt = 0; dur = 0; ended = false; pos = 0; seekOnPlay = 0;
             playNext = play;
-            c.loadUri(`spotify:${n[1]}:${n[2]}`);
-            if (play) setTimeout(() => { if (playNext) { playNext = false; c.play(); } }, 1500);
+            want = `spotify:${n[1]}:${n[2]}`; wantAt = Date.now();
+            c.loadUri(want);
+            if (play) keepTrying(); else tries.forEach(clearTimeout);
             return true;
           },
           setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
-          destroy: () => { dead(); clearTimeout(endTimer); try { c.destroy(); } catch {} box.innerHTML = ''; },
+          destroy: () => { dead(); clearTimeout(endTimer); tries.forEach(clearTimeout); try { c.destroy(); } catch {} box.innerHTML = ''; },
         });
-        c.addListener('ready', () => { if (playNext) { playNext = false; c.play(); } onReady(ctl); });
+        c.addListener('ready', () => { if (playNext) { c.play(); keepTrying(); } onReady(ctl); });
         // A song that played to its end. Spotify only says "paused" at the end, and a hidden tab gets
         // fewer updates, so the position is projected forward from the last update's time.
         c.addListener('playback_update', (e) => {
-          const { isPaused, position = 0, duration = 0 } = e.data || {};
+          const { isPaused, position = 0, duration = 0, playingURI } = e.data || {};
+          if (playingURI && want.startsWith('spotify:track:') && playingURI !== want && Date.now() - wantAt < 5000) return; // still the previous song: not news about this one
+          if (playNext && !isPaused && (!position || position > Date.now() - wantAt + 3000)) return; // just starting, or the old song's last word
           if (duration) dur = duration;
           pos = position || pos;
           onState(!isPaused);
           if (!isPaused) {
-            playNext = false;
+            playNext = false; tries.forEach(clearTimeout);
             if (seekOnPlay) { const t = seekOnPlay; seekOnPlay = 0; if (t * 1000 < dur - 3000) c.seek(t); }
             lastPos = position; lastAt = Date.now(); ended = false;
             // In a hidden tab Spotify may not report the end until the tab is shown again, so the app keeps
