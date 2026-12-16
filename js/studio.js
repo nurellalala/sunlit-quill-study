@@ -144,7 +144,10 @@ const hashN = (str) => [...String(str)].reduce((h, c) => (h * 31 + c.charCodeAt(
 const SPINES = [
   ['sakura', '#8a4a52', 0.257], ['lily of the valley', '#3f6b62', 0.304], ['daisy', '#5d6a37', 0.27], ['wisteria', '#6a4a80', 0.307], ['tulip', '#86662a', 0.264],
   ['rose blush', '#7d3d3d', 0.254], ['midnight teal', '#f7e6b5', 0.302], ['sage rose', '#4f5a36', 0.27], ['lilac rose', '#5a3d6e', 0.305], ['honey', '#6e4216', 0.264],
-].map(([name, ink, ar], i) => ({ name, ink, ar, url: new URL(`../assets/spines/spine-${i}.webp`, import.meta.url).href }));
+  // the second set: their pictures at the foot reach higher, so the title keeps to the upper middle (tb: inset at the bottom)
+  ['peony', '#8a4a5a', 0.263, 42], ['fern', '#4f5a36', 0.23, 42], ['moon tide', '#3f5a7a', 0.237, 42], ['sakura star', '#6a4a80', 0.25, 42],
+  ['sunrise', '#86662a', 0.232, 42], ['periwinkle', '#4a4a8a', 0.237, 42], ['love letter', '#8a4040', 0.241, 42], ['cosmos', '#7a5a3a', 0.25, 42],
+].map(([name, ink, ar, tb = 22], i) => ({ name, ink, ar, tb, url: new URL(`../assets/spines/spine-${i}.webp`, import.meta.url).href }));
 const spineOf = (b) => SPINES[Number.isInteger(b.spine) && SPINES[b.spine] ? b.spine : hashN(b.id) % SPINES.length];
 function spinePicker(b) {
   const cur = SPINES.indexOf(spineOf(b));
@@ -159,7 +162,7 @@ function spine(b) {
   const tall = 84 + (h % 13);                                          // books are not all the same height
   const ar = (art.ar * (0.9 + Math.min(1, w / 90000) * 0.25)).toFixed(3); // more words, a slightly thicker book
   const len = [...(b.title || '')].length;
-  return `<button class="spine art" data-a="selectBook" data-id="${b.id}" style="--art:url('${art.url}');--ink:${art.ink};--ar:${ar};--h:${tall}%;--tfs:${len > 26 ? 0.78 : len > 18 ? 0.88 : 1}rem" aria-label="Open ${esc(b.title)}">
+  return `<button class="spine art" data-a="selectBook" data-id="${b.id}" style="--art:url('${art.url}');--ink:${art.ink};--ar:${ar};--h:${tall}%;--tfs:${(art.tb > 30 ? 0.86 : 1) * (len > 26 ? 0.78 : len > 18 ? 0.88 : 1)}rem;--tb:${art.tb}%" aria-label="Open ${esc(b.title)}">
     <span class="sp-title">${esc(b.title)}</span>
     <span class="sp-done" style="--p:${pct}%" aria-hidden="true"></span>
     <span class="sp-card" aria-hidden="true">
