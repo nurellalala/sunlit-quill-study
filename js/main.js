@@ -17,7 +17,8 @@ import { mountCalendar, render as renderCalendar } from './calendar.js';
 import { mountCourses, render as renderCourses } from './courses.js';
 import { mountVault, render as renderVault } from './vault.js';
 import { current, onRoute, navigate, VIEWS } from './router.js';
-import { hasOpenModal, closeTopModal } from './ui.js';
+import { hasOpenModal, closeTopModal, toast } from './ui.js';
+import { state as playerState } from './player.js';
 import { isTyping } from './util.js';
 
 // Automatic theme from the background picture (applied first to avoid a colour flash).
@@ -96,5 +97,22 @@ navigator.storage?.persisted?.().then((p) => { if (!p) navigator.storage.persist
 // Offline support once the app is built and served from a web address (not from a saved file).
 const servable = location.protocol === 'https:' || (location.hostname === 'localhost' && import.meta.env?.PROD);
 if ('serviceWorker' in navigator && servable) {
-  addEventListener('load', () => navigator.serviceWorker?.register('./sw.js').catch(() => {}));
+  // A new version takes over as soon as it's published: check on opening, when you come back to the
+  // app, and every 30 minutes; when it takes over, reload once into it.
+  const hadWorker = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadWorker || reloading) return;
+    const go = () => { if (reloading) return; reloading = true; location.reload(); };
+    // wait while you're typing or music is playing (a reload would stop it); the timer carries on by itself
+    const busy = () => document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]') || playerState().playing;
+    if (!busy()) return go();
+    toast('A new version of the app is ready. It opens when the music stops, or now:', { title: 'Update ready', timeout: 20000, actions: [{ label: 'Update now', onClick: go }] });
+    const t = setInterval(() => { if (!busy()) { clearInterval(t); go(); } }, 2000);
+  });
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  }).catch(() => {}));
 }
