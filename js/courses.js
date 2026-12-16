@@ -8,7 +8,7 @@ import { navigate, current } from './router.js';
 import { eventModal, courseModal } from './calendar.js';
 import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
 import { blobURL, delBlob } from './db.js';
-import { schedulePage, classModal, courseTimes } from './schedule.js';
+import { schedulePage, classModal, courseTimes, setWeek } from './schedule.js';
 import { overviewPage, semesterAction, bindSemesterDrag, pillCourses } from './semesters.js';
 import { studyPage, bindStudy, courseMonthMinutes, fmtStudy } from './studystats.js';
 
@@ -192,7 +192,8 @@ async function onClick(e) {
       }
       return classModal(null, preset);
     }
-    case 'editClass': e.stopPropagation(); return classModal(getState().classes.find((x) => x.id === id));
+    case 'editClass': e.stopPropagation(); return classModal(getState().classes.find((x) => x.id === id), {}, el.dataset.date || '');
+    case 'ttWeek': setWeek(+el.dataset.n); return render();
     case 'addCourse': return courseModal(null, (nc) => navigate('courses', nc.id), el.dataset.sem != null ? { semesterId: el.dataset.sem } : {});
     case 'editCourse': return courseModal(c);
     case 'delCourse': {

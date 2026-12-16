@@ -859,3 +859,19 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .hj-w { display: block; font: 500 0.66rem var(--f-sans); opacity: 0.75; }
 .hj-ag { display: block; font: 500 0.75rem var(--f-sans); opacity: 0.75; margin-top: 0.1rem; }
 .pill.iday, .wev.iday { font-weight: 600; }
+/* class changes: cancelled / online */
+.tt-week { display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+.tt-day small { opacity: 0.65; font-weight: 500; }
+.tt-class.cancelled { opacity: 0.55; background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(43, 29, 22, 0.06) 6px 12px), color-mix(in srgb, var(--c) 12%, transparent); }
+.tt-class.cancelled strong { text-decoration: line-through; }
+.tt-class.online { border-left-style: dashed; }
+.tt-class .tt-st { font-weight: 700; color: var(--ink); }
+.occ { border: 1px solid rgba(var(--brass-rgb), 0.35); border-radius: 12px; padding: 0.6rem 0.8rem 0.8rem; display: grid; gap: 0.6rem; margin: 0.2rem 0 0; }
+.occ legend { font: 600 0.8rem var(--f-sans); padding: 0 0.3rem; }
+.occ-seg label { display: inline-flex; align-items: center; padding: 0.3rem 0.8rem; cursor: pointer; border-radius: 999px; font-size: 0.82rem; }
+.occ-seg label.on { background: var(--brass); color: #fff; }
+.occ-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.occ-list .chip { display: inline-flex; gap: 0.3rem; align-items: center; margin: 0.15rem 0.2rem 0 0; }
+.occ-rm { border: 0; background: none; cursor: pointer; font-size: 1rem; line-height: 1; color: inherit; padding: 0 0.1rem; }
+.lt-cancel span { text-decoration: line-through; opacity: 0.6; }
+.pd-list li.cancelled .pd-main strong { text-decoration: line-through; }

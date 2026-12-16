@@ -213,15 +213,27 @@ function wanted() {
     while (first.getDay() !== cl.day) first = addDays(first, 1);
     const day = ymd(first);
     if (day > sem.end) continue;
-    out[`class:${cl.id}`] = {
-      summary: `${c.code || c.name}${cl.kind ? ` ${cl.kind}` : ''}${cl.title ? ` · ${cl.title}` : ''}`,
-      location: cl.room || '',
-      description: [c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
-      start: { dateTime: `${day}T${cl.start}:00`, timeZone: tz() },
-      end: { dateTime: `${day}T${cl.end || cl.start}:00`, timeZone: tz() },
-      recurrence: [`RRULE:FREQ=WEEKLY;UNTIL=${sem.end.replace(/-/g, '')}T235959Z`],
+    const label = `${c.code || c.name}${cl.kind ? ` ${cl.kind}` : ''}${cl.title ? ` · ${cl.title}` : ''}`;
+    const one = (date, online, link, note) => ({
+      summary: `${label}${online ? ' (online)' : ''}`,
+      location: online ? link || 'Online' : cl.room || '',
+      description: [note, online && link && `Join: ${link}`, c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
+      start: { dateTime: `${date}T${cl.start}:00`, timeZone: tz() },
+      end: { dateTime: `${date}T${cl.end || cl.start}:00`, timeZone: tz() },
       reminders: { useDefault: false },
+    });
+    // days that differ from the usual (cancelled, or online/in person that day) are left out of the
+    // weekly series; the online/in-person ones come back as their own event
+    const changed = Object.entries(cl.changes || {}).filter(([d, ch]) => ch.status !== 'note' && d >= day && d <= sem.end && parseYmd(d).getDay() === cl.day);
+    out[`class:${cl.id}`] = {
+      ...one(day, !!cl.online, cl.link, ''),
+      recurrence: [`RRULE:FREQ=WEEKLY;UNTIL=${sem.end.replace(/-/g, '')}T235959Z`,
+        ...(changed.length ? [`EXDATE;TZID=${tz()}:${changed.map(([d]) => `${d.replace(/-/g, '')}T${cl.start.replace(':', '')}00`).join(',')}`] : [])],
     };
+    for (const [d, ch] of changed) {
+      if (ch.status === 'cancelled') continue;
+      out[`class:${cl.id}:${d}`] = one(d, ch.status === 'online', ch.link || cl.link, ch.note);
+    }
   }
   return out;
 }

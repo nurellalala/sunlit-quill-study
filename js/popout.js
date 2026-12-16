@@ -7,7 +7,7 @@ import { esc, todayStr, countdown, fmtTimeRange, fmtDate, ymd, addDays, parseYmd
 import { icon } from './icons.js';
 import { toast } from './ui.js';
 import { getState, update, subscribe, byId } from './store.js';
-import { classesOn, classLabel, classColor } from './schedule.js';
+import { classesOnDate, classLabel, classColor } from './schedule.js';
 import { fmtStudy, GENERAL } from './studystats.js';
 import * as timer from './timer.js';
 import * as player from './player.js';
@@ -179,12 +179,12 @@ function dashHtml() {
       <div class="pd-legend">${subs.map((c) => `<span><i style="background:${esc(c.color)}"></i>${esc(c.code || c.name)} ${fmtStudy(by[c.id])}</span>`).join('')}</div>` : ''}
     <label class="pd-subject"><span>Studying</span><select name="subject"><option value="">General</option>${s.courses.map((c) => `<option value="${c.id}" ${s.settings.studyCourse === c.id ? 'selected' : ''}>${esc(c.code || c.name)}</option>`).join('')}</select></label></div>`;
   // classes today
-  const cls = classesOn(now.getDay());
+  const cls = classesOnDate(today);
   const classes = `<div class="pd-sec"><h3>Classes today</h3>${cls.length ? `<ul class="pd-list">${cls.map((cl) => {
     const st = mins(cl.start), en = mins(cl.end);
-    const state = nowMin >= en ? 'past' : nowMin >= st ? 'now' : 'later';
-    const tag = state === 'now' ? '<b class="pd-tag now">now</b>' : state === 'later' && st - nowMin <= 180 ? `<b class="pd-tag">${inMin(st - nowMin)}</b>` : '';
-    return `<li class="${state}"><i class="pd-dot" style="background:${esc(classColor(cl))}"></i><span class="pd-main"><strong>${esc(classLabel(cl))}</strong><small>${fmtTimeRange(cl.start, cl.end)}${cl.kind ? ` · ${esc(cl.kind)}` : ''}${cl.room ? ` · ${esc(cl.room)}` : ''}</small></span>${tag}</li>`;
+    const state = cl.cancelled ? 'past cancelled' : nowMin >= en ? 'past' : nowMin >= st ? 'now' : 'later';
+    const tag = cl.cancelled ? '<b class="pd-tag">cancelled</b>' : state === 'now' ? '<b class="pd-tag now">now</b>' : state === 'later' && st - nowMin <= 180 ? `<b class="pd-tag">${inMin(st - nowMin)}</b>` : '';
+    return `<li class="${state}"><i class="pd-dot" style="background:${esc(classColor(cl))}"></i><span class="pd-main"><strong>${esc(classLabel(cl))}</strong><small>${fmtTimeRange(cl.start, cl.end)}${cl.kind ? ` · ${esc(cl.kind)}` : ''}${cl.online ? ` · ${cl.link ? `<a href="${esc(cl.link)}" target="_blank" rel="noopener">online</a>` : 'online'}` : cl.room ? ` · ${esc(cl.room)}` : ''}</small></span>${tag}</li>`;
   }).join('')}</ul>` : '<p class="pd-empty">No classes today.</p>'}</div>`;
   // tasks due soon (and overdue): tick them off right here
   const soon = ymd(addDays(parseYmd(today), 3));
