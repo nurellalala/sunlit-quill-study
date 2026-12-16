@@ -10,7 +10,7 @@ import { putBlob, delBlob } from './db.js';
 import { current, navigate } from './router.js';
 import { toEmbed, coverHTML, hydrateCovers } from './embed.js';
 import * as player from './player.js';
-import { spotifyClientId, setSpotifyClientId, spotifyConnected, spotifyConnect, spotifyDisconnect, fillArtists, importPlaylist, redirectUri, usePlayer, hasPlayerScopes, playerOffReason } from './spotify.js';
+import { spotifyClientId, setSpotifyClientId, spotifyConnected, spotifyConnect, spotifyDisconnect, fillArtists, importPlaylist, redirectUri, usePlayer, hasPlayerScopes, playerOffReason, playerError, clearPlayerError, spotifyPlayer } from './spotify.js';
 
 export { toEmbed };
 let root;
@@ -320,6 +320,7 @@ async function onClick(e) {
       return player.playlistChanged(p.id);
     }
     case 'spArtists': return runSpotify({ do: 'artists', pl: p.id });
+    case 'spPlayerRetry': clearPlayerError(); render(); return runSpotify({ do: 'player', pl: p.id });
     case 'spPlayer': return runSpotify({ do: 'player', pl: p.id });
     case 'spImport': return runSpotify({ do: 'import', pl: p.id });
     case 'editTrack': return editTrack(p, id);
@@ -388,7 +389,9 @@ function pasteSongs(form) {
 function bgNote(p) {
   if (location.protocol === 'file:' || !p.tracks.some((t) => /open\.spotify\.com\/track\//.test(t.url || ''))) return '';
   if (usePlayer()) return `<p class="muted small sp-bg">${icon('check')} Spotify songs play through the full Spotify player in this tab, and keep going in the background.</p>`;
-  if (playerOffReason() === 'premium') return `<p class="muted small sp-bg">Without Spotify Premium, songs play in the small Spotify player, which may wait until you come back to this tab before starting the next song.${p.embedUrl ? ' <em>Play Spotify playlist</em> keeps going in the background.' : ''}</p>`;
+  const err = playerError();
+  if (playerOffReason()) return `<div class="sp-bg sp-err"><p><b>The full Spotify player isn’t working, so songs play in the small player.</b> ${esc(err)}</p>
+    <p><button class="btn btn-sm" data-a="spPlayerRetry">Try again</button>${p.embedUrl ? ' <span class="muted small">Meanwhile, <em>Play Spotify playlist</em> keeps going in the background.</span>' : ''}</p></div>`;
   return `<p class="muted small sp-bg">Music stops between songs when you’re in another tab? <button class="link-btn" data-a="spPlayer">Use the full Spotify player</button> (needs Spotify Premium).</p>`;
 }
 
@@ -410,8 +413,14 @@ export async function runSpotify(job) {
   if (!p) return;
   if (!spotifyClientId()) return spotifySetup(job);
   if (job.do === 'player') {
-    if (!spotifyConnected() || !hasPlayerScopes() || playerOffReason()) return spotifyConnect(job, { player: true }).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
-    toast('The full Spotify player is on. Press Play all: songs keep going while you’re in other tabs.', { kind: 'success', timeout: 6000 });
+    if (!spotifyConnected() || !hasPlayerScopes()) return spotifyConnect(job, { player: true }).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
+    // start the player now, so a problem shows up here rather than at the next song
+    const t = toast('Starting the full Spotify player…', { timeout: 16000 });
+    try {
+      await spotifyPlayer();
+      toast('The full Spotify player is on. Press Play all: songs keep going while you’re in other tabs.', { kind: 'success', timeout: 6000 });
+    } catch (e) { toast(e.message, { kind: 'error', timeout: 12000 }); }
+    finally { document.querySelectorAll('.toast').forEach((x) => { if (/Starting the full Spotify player/.test(x.textContent)) x.remove(); }); }
     return render();
   }
   if (!spotifyConnected()) return spotifyConnect(job).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
@@ -440,7 +449,7 @@ function spotifySetup(job) {
       <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and log in with your Spotify account.</li>
       <li>Click <b>Create app</b>. Name and description can be anything (e.g. “nurel’s nook”).</li>
       <li>In <b>Redirect URIs</b> add exactly this, then click Add:<div class="sp-uri"><code>${esc(uri)}</code><button type="button" class="btn btn-sm" data-copy="${esc(uri)}">Copy</button></div></li>
-      <li>Under “Which API/SDKs are you planning to use?” tick <b>Web API</b>, agree to the terms and <b>Save</b>.</li>
+      <li>Under “Which API/SDKs are you planning to use?” tick <b>Web API</b> and <b>Web Playback SDK</b>, agree to the terms and <b>Save</b>.</li>
       <li>Copy the <b>Client ID</b> from the app’s page and paste it here (you don’t need the secret).</li>
     </ol>
     <label class="field"><span>Spotify Client ID</span><input class="input" name="cid" value="${esc(spotifyClientId())}" placeholder="32 letters and numbers" autofocus></label>

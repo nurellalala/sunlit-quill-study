@@ -251,3 +251,5 @@ body.clean[data-view='desk']:not(.hud-peek) .np { opacity: 0; transform: transla
 .sp-bg svg { width: 14px; height: 14px; vertical-align: -2px; }
 .sp-bg .link-btn { font-size: inherit; }
 .np-sdk { font: 500 0.72rem var(--f-sans); opacity: 0.7; padding: 0.2rem 0.8rem 0.4rem; }
+.sp-err { margin-top: 0.7rem; padding: 0.6rem 0.8rem; border-radius: 12px; border: 1px solid rgba(var(--brass-rgb), 0.4); background: color-mix(in srgb, var(--brass) 10%, transparent); font-size: 0.85rem; max-width: 46rem; }
+.sp-err p { margin: 0.2rem 0; }

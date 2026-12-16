@@ -10,6 +10,7 @@ const SCOPES = 'playlist-read-private playlist-read-collaborative';
 // for the full player inside the app (Spotify Premium): plays full songs and keeps going in a background tab
 const PLAYER_SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
 const SDK_FAIL_KEY = 'nurels-nook:spotify-player-off';
+const SDK_ERR_KEY = 'nurels-nook:spotify-player-error'; // Spotify's own words, shown on the playlist page
 
 export const redirectUri = () => (location.protocol === 'file:' ? WEB_URL : location.origin + location.pathname);
 export const spotifyClientId = () => (getState().settings.spotify?.clientId || '').trim();
@@ -34,7 +35,7 @@ export async function spotifyConnect(after, { player = false } = {}) {
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
   localStorage.setItem(PENDING_KEY, JSON.stringify({ verifier, state, hash: location.hash, after }));
-  if (player) localStorage.removeItem(SDK_FAIL_KEY);
+  if (player) clearPlayerError();
   const wantPlayer = player || hasPlayerScopes();
   const q = new URLSearchParams({ response_type: 'code', client_id: id, scope: wantPlayer ? `${SCOPES} ${PLAYER_SCOPES}` : SCOPES, redirect_uri: redirectUri(), code_challenge_method: 'S256', code_challenge: challenge, state });
   location.assign(`https://accounts.spotify.com/authorize?${q}`);
@@ -143,6 +144,9 @@ export async function importPlaylist(plId, url) {
 /* ---------------- the full Spotify player inside the app (Web Playback SDK, needs Premium) ---------------- */
 export const hasPlayerScopes = () => /\bstreaming\b/.test(readToken()?.scope || '');
 export const playerOffReason = () => localStorage.getItem(SDK_FAIL_KEY) || '';
+export const playerError = () => localStorage.getItem(SDK_ERR_KEY) || '';
+export const clearPlayerError = () => { localStorage.removeItem(SDK_FAIL_KEY); localStorage.removeItem(SDK_ERR_KEY); sdk = null; };
+const failPlayer = (why, msg) => { localStorage.setItem(SDK_FAIL_KEY, why); localStorage.setItem(SDK_ERR_KEY, msg); sdk = null; return new Error(msg); };
 /** True when Spotify songs should play through the app's own Spotify player instead of the embed. */
 export const usePlayer = () => location.protocol !== 'file:' && !!spotifyClientId() && spotifyConnected() && hasPlayerScopes() && !playerOffReason();
 
@@ -150,21 +154,23 @@ let sdk = null;
 /** The app's own Spotify player: { player, deviceId }. Rejects when it can't be used (no Premium, unsupported browser). */
 export function spotifyPlayer() {
   return (sdk ||= new Promise((resolve, reject) => {
-    const fail = (why, msg) => { localStorage.setItem(SDK_FAIL_KEY, why); sdk = null; reject(new Error(msg)); };
+    let settled = false;
+    const fail = (why, msg) => { if (settled) return; settled = true; reject(failPlayer(why, msg)); };
     const start = () => {
       const player = new window.Spotify.Player({ name: 'nurel’s nook', volume: 0.8, getOAuthToken: (cb) => accessToken().then((t) => cb(t || '')) });
-      player.addListener('ready', ({ device_id }) => resolve({ player, deviceId: device_id }));
-      player.addListener('account_error', () => fail('premium', 'The full Spotify player needs Spotify Premium, so songs play in the small Spotify player instead.'));
-      player.addListener('initialization_error', ({ message }) => fail('browser', `This browser can’t run the full Spotify player (${message}), so songs play in the small Spotify player instead.`));
-      player.addListener('authentication_error', () => { sdk = null; reject(Object.assign(new Error('Sign in to Spotify again.'), { needsLogin: true })); });
-      player.connect().then((ok) => { if (!ok) { sdk = null; reject(new Error('The Spotify player could not start.')); } });
-      setTimeout(() => { sdk = null; reject(new Error('The Spotify player took too long to start.')); }, 15000);
+      player.addListener('ready', ({ device_id }) => { if (!settled) { settled = true; resolve({ player, deviceId: device_id }); } });
+      player.addListener('account_error', ({ message } = {}) => fail('premium', `Spotify said this account can’t use the full player${message ? ` (“${message}”)` : ''}. It needs Spotify Premium.`));
+      player.addListener('initialization_error', ({ message } = {}) => fail('browser', `This browser can’t run the full Spotify player (“${message}”). Try Chrome or Edge on a computer.`));
+      player.addListener('authentication_error', ({ message } = {}) => fail('auth', `Spotify refused the sign-in for the full player (“${message}”). On developer.spotify.com, open your app → Settings → Edit, tick “Web Playback SDK” next to Web API, Save, then press Try again.`));
+      player.addListener('playback_error', ({ message } = {}) => localStorage.setItem(SDK_ERR_KEY, `Spotify couldn’t play the song (“${message}”).`));
+      player.connect().then((ok) => { if (!ok) fail('start', 'The full Spotify player could not connect.'); });
+      setTimeout(() => fail('timeout', 'The full Spotify player took too long to start (over 15 seconds).'), 15000);
     };
     if (window.Spotify?.Player) return start();
     window.onSpotifyWebPlaybackSDKReady = start;
     const sc = document.createElement('script');
     sc.src = 'https://sdk.scdn.co/spotify-player.js';
-    sc.onerror = () => { sdk = null; reject(new Error('Could not load the Spotify player (offline?).')); };
+    sc.onerror = () => fail('load', 'Could not load the full Spotify player from sdk.scdn.co (offline, or blocked by an ad blocker?).');
     document.head.append(sc);
   }));
 }
@@ -177,6 +183,9 @@ export async function playOnPlayer(deviceId, trackId, ms = 0) {
     method: 'PUT', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ uris: [`spotify:track:${trackId}`], position_ms: Math.max(0, Math.floor(ms)) }),
   });
-  if (r.status === 403) { localStorage.setItem(SDK_FAIL_KEY, 'premium'); throw new Error('Spotify only lets Premium accounts play full songs here, so songs play in the small Spotify player instead.'); }
-  if (!r.ok && r.status !== 202 && r.status !== 204) throw new Error(`Spotify answered ${r.status}`);
+  if (!r.ok && r.status !== 202 && r.status !== 204) {
+    const j = await r.json().catch(() => ({}));
+    const said = j.error?.message || j.error?.reason || `error ${r.status}`;
+    throw failPlayer(r.status === 403 ? 'premium' : 'play', `Spotify wouldn’t start the song on the full player (${r.status}: “${said}”).`);
+  }
 }
