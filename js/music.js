@@ -23,6 +23,7 @@ export function mountMusic(el) {
   el.addEventListener('change', onChange);
   el.addEventListener('submit', onSubmit);
   el.addEventListener('pointerdown', onGrip);
+  el.addEventListener('paste', onPaste);
   subscribe(() => isActive() && render());
   // repaint only when the song or play/pause changes (not on every second of progress)
   player.onPlayer((s) => {
@@ -167,9 +168,10 @@ function detail(p) {
           <span class="tr-n">${cur && np.playing ? eq : i + 1}</span>
           <button class="tr-main" data-a="playTrack" data-id="${t.id}" ${player.isPlayable(t) ? '' : 'disabled'}><strong>${esc(t.title)}</strong>${t.artist ? `<small>${esc(t.artist)}</small>` : ''}</button>
           ${t.hasAudio ? '<span class="badge ghost">file</span>' : t.url ? `<span class="badge ghost">${toEmbed(t.url) ? source({ embedUrl: t.url }) : 'link'}</span>` : '<span class="badge ghost">no audio</span>'}
+          <button class="icon-btn xs tr-edit" data-a="editTrack" data-id="${t.id}" aria-label="Edit name of ${esc(t.title)}" title="Edit title and artist">${icon('edit')}</button>
           <button class="icon-btn xs" data-a="delTrack" data-id="${t.id}" aria-label="Remove ${esc(t.title)}">${icon('x')}</button>
         </li>`;
-      }).join('')}</ol>` : `<p class="empty-note">Let’s fill this space with melodies you love. Paste a song link or upload your own music.</p>`}
+      }).join('')}</ol>${p.tracks.some((t) => t.needsTitle && /^Song \d+$/.test(t.title)) ? `<p class="muted small names-note">Some songs are still missing their names. <button class="link-btn" data-a="retryNames">Look them up again</button> or tap ${icon('edit')} on a song to type it in.</p>` : ''}` : `<p class="empty-note">Let’s fill this space with melodies you love. Paste a song link or upload your own music.</p>`}
       ${adding ? `
       <form class="track-add" data-pl="${p.id}">
         <input class="input sm" name="title" placeholder="Song title" autofocus>
@@ -313,6 +315,8 @@ async function onClick(e) {
       update(() => (p.tracks = p.tracks.filter((x) => x.id !== id)));
       return player.playlistChanged(p.id);
     }
+    case 'editTrack': return editTrack(p, id);
+    case 'retryNames': titleFailedAt.clear(); return fetchTitles(p, { tell: true });
     case 'pasteAdd': return pasteSongs(el.closest('.track-add'));
     case 'addOn': ui.adding = true; render(); return root.querySelector('.track-add [name=title]')?.focus();
     case 'addOff': ui.adding = false; return render();
@@ -360,38 +364,116 @@ function pasteSongs(form) {
     if (!seen.has(url)) { seen.add(url); urls.push(url); }
   }
   if (!urls.length) { toast(text.trim() ? 'No Spotify song links found in that. Copy the songs in the Spotify app (Ctrl+A, then Ctrl+C) and paste again.' : 'Paste the songs first.', { kind: 'error' }); return; }
-  update(() => p.tracks.push(...urls.map((url, i) => ({ id: uid(), title: `Song ${p.tracks.length + i + 1}`, artist: '', url, hasAudio: false, needsTitle: true }))));
+  const names = form._names || {};
+  update(() => p.tracks.push(...urls.map((url, i) => {
+    const n = names[url];
+    return n ? { id: uid(), title: n.title, artist: n.artist || '', url, hasAudio: false, ...(n.artist ? {} : { needsTitle: true }) }
+      : { id: uid(), title: `Song ${p.tracks.length + i + 1}`, artist: '', url, hasAudio: false, needsTitle: true };
+  })));
   player.playlistChanged(p.id);
   form.querySelector('[name=paste]').value = '';
+  form._names = null;
   toast(`Added ${songs(urls.length)}. Their names are filled in from ${urls[0].includes('spotify') ? 'Spotify' : 'the links'} while you're online.`, { kind: 'success', timeout: 4000 });
   fetchTitles(p);
 }
 
-/* song names (and artists where given) from each link's oEmbed, a few at a time */
+/* The Spotify app copies songs as links, and sometimes also as named links (HTML).
+   Keep those names so the songs arrive titled even when the lookup below is blocked. */
+function onPaste(e) {
+  const ta = e.target.closest?.('[name=paste]');
+  if (!ta) return;
+  const html = e.clipboardData?.getData('text/html');
+  if (!html) return;
+  const names = {};
+  for (const a of new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href]')) {
+    const m = a.href.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([A-Za-z0-9]{22})/);
+    const text = a.textContent.trim();
+    if (!m || !text || /^https?:|^spotify:/.test(text)) continue;
+    // "Title - Artist" or "Title · Artist" when the app adds the artist
+    const [title, artist] = text.split(/\s+[·–—-]\s+/, 2);
+    names[`https://open.spotify.com/track/${m[1]}`] = { title, artist: artist || '' };
+  }
+  if (Object.keys(names).length) ta.closest('.track-add')._names = names;
+}
+
+function editTrack(p, id) {
+  const t = p.tracks.find((x) => x.id === id);
+  if (!t) return;
+  modal({
+    title: 'Song name',
+    body: `<div class="form-grid">
+      <label class="field span2"><span>Title</span><input class="input" name="title" value="${esc(t.needsTitle && /^Song \d+$/.test(t.title) ? '' : t.title)}" placeholder="${esc(t.title)}" autofocus></label>
+      <label class="field span2"><span>Artist</span><input class="input" name="artist" value="${esc(t.artist)}"></label>
+      ${t.url ? `<p class="muted small span2"><a href="${esc(t.url)}" target="_blank" rel="noopener">Open the song</a> to check its name.</p>` : ''}
+    </div>`,
+    onOpen: (m) => m.addEventListener('keydown', (e) => { if (e.key === 'Enter') m.querySelector('.modal-foot .btn-primary')?.click(); }),
+    actions: [
+      { label: 'Cancel' },
+      { label: 'Save', kind: 'primary', onClick: (m) => {
+        const d = formData(m);
+        update(() => {
+          if (d.title.trim()) t.title = d.title.trim();
+          t.artist = d.artist.trim();
+          delete t.needsTitle;
+        });
+      } },
+    ],
+  });
+}
+
+/* Song names (and artists where given) from each link's oEmbed, a few at a time.
+   Spotify's own lookup is sometimes closed to web pages, so a second, open one is tried.
+   Spotify never gives the artist this way; that comes from the clipboard or the edit box. */
 const titleBusy = new Set();
-async function fetchTitles(p) {
+const toldNames = new Set();
+const titleFailedAt = new Map(); // track id → time of the last failed try, so a failure isn't retried on every render
+const lookups = (url) => {
+  const u = encodeURIComponent(url);
+  if (url.includes('spotify.com')) return [`https://open.spotify.com/oembed?url=${u}`, `https://noembed.com/embed?url=${u}`];
+  if (url.includes('soundcloud.com')) return [`https://soundcloud.com/oembed?format=json&url=${u}`, `https://noembed.com/embed?url=${u}`];
+  return [`https://www.youtube.com/oembed?format=json&url=${u}`, `https://noembed.com/embed?url=${u}`];
+};
+async function lookup(url) {
+  for (const api of lookups(url)) {
+    try {
+      const r = await fetch(api);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j.title && !j.error) return { title: j.title, artist: j.author_name && !/^spotify$/i.test(j.author_name) ? j.author_name : '' };
+    } catch { /* blocked or offline: try the next */ }
+  }
+  return null;
+}
+async function fetchTitles(p, { tell = false } = {}) {
   if (!p || !navigator.onLine) return;
-  const todo = p.tracks.filter((t) => t.needsTitle && !titleBusy.has(t.id));
+  const now = Date.now();
+  const todo = p.tracks.filter((t) => t.needsTitle && t.url && !titleBusy.has(t.id) && !(now - (titleFailedAt.get(t.id) || 0) < 10 * 60e3));
   if (!todo.length) return;
   todo.forEach((t) => titleBusy.add(t.id));
   const got = {};
   let failed = 0;
   for (let i = 0; i < todo.length; i += 6) {
     await Promise.all(todo.slice(i, i + 6).map(async (t) => {
-      const api = t.url.includes('spotify.com') ? `https://open.spotify.com/oembed?url=${encodeURIComponent(t.url)}`
-        : t.url.includes('soundcloud.com') ? `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(t.url)}`
-        : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(t.url)}`;
-      try {
-        const j = await (await fetch(api)).json();
-        if (j.title) got[t.id] = { title: j.title, artist: j.author_name && !/^spotify$/i.test(j.author_name) ? j.author_name : '' };
-      } catch { failed++; }
+      const g = await lookup(t.url);
+      if (g) got[t.id] = g;
+      else { failed++; titleFailedAt.set(t.id, Date.now()); }
     }));
   }
   todo.forEach((t) => titleBusy.delete(t.id));
+  if (failed && (tell || (!Object.keys(got).length && !toldNames.has(p.id)))) {
+    toldNames.add(p.id);
+    toast(`Couldn't look up the names of ${songs(failed)} right now. Tap the pencil on a song to type its title and artist, or try again later.`, { kind: 'error', timeout: 6000 });
+  }
   if (!Object.keys(got).length) return;
   update((s) => {
     const pl = s.playlists.find((x) => x.id === p.id);
-    pl?.tracks.forEach((t) => { const g = got[t.id]; if (g) { t.title = g.title; if (g.artist && !t.artist) t.artist = g.artist; delete t.needsTitle; } });
+    pl?.tracks.forEach((t) => {
+      const g = got[t.id];
+      if (!g) return;
+      if (t.needsTitle && /^Song \d+$/.test(t.title)) t.title = g.title;
+      if (g.artist && !t.artist) t.artist = g.artist;
+      delete t.needsTitle;
+    });
   });
 }
 

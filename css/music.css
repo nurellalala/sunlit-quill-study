@@ -233,3 +233,10 @@ body.clean[data-view='desk']:not(.hud-peek) .np { opacity: 0; transform: transla
 .paste-import summary svg { width: 15px; height: 15px; }
 .paste-import textarea { width: 100%; margin: 0.5rem 0 0.3rem; font-family: ui-monospace, Menlo, monospace; font-size: 0.78rem; }
 .paste-import kbd { font: 600 0.72rem var(--f-sans); padding: 0.05rem 0.3rem; border-radius: 4px; border: 1px solid rgba(var(--brass-rgb), 0.45); background: rgba(255, 255, 255, 0.5); }
+/* the pencil shows on hover (always on touch screens) */
+.tr .tr-edit { opacity: 0; transition: opacity 0.15s; }
+.tr:hover .tr-edit, .tr .tr-edit:focus-visible { opacity: 1; }
+@media (hover: none) { .tr .tr-edit { opacity: 0.7; } }
+.names-note { margin: 0.6rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.names-note .link-btn { font-size: inherit; }
+.names-note svg { width: 14px; height: 14px; vertical-align: -2px; }
