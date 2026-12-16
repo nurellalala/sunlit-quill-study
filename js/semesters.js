@@ -86,7 +86,7 @@ export function semesterModal(sem) {
     title: isNew ? 'Add a semester' : 'Edit semester',
     body: `<div class="form-grid">
       <label class="field span2"><span>Name</span><input class="input" name="name" value="${esc(sem.name)}" placeholder="Semester 1 2026/27" autofocus></label>
-      <label class="field"><span>Starts (optional)</span><input class="input" type="date" name="start" value="${esc(sem.start || '')}"></label>
+      <label class="field"><span>Starts (optional; sends classes to Google Calendar)</span><input class="input" type="date" name="start" value="${esc(sem.start || '')}"></label>
       <label class="field"><span>Ends (optional)</span><input class="input" type="date" name="end" value="${esc(sem.end || '')}"></label></div>
       <p class="muted small">With dates, the semester you're in is picked as current by itself.</p>`,
     actions: [

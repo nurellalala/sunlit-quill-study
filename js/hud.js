@@ -1,7 +1,7 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
 import { pickAndImport } from './ics.js';
-import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, clientId as gClientId, icsFile, setAutoBackup, backupIfDue } from './google.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, clientId as gClientId, icsFile, setAutoBackup, backupIfDue, setAutoSync } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
@@ -351,9 +351,11 @@ async function openSettings() {
       </section>
       <section class="set-sec google-sec">
         <h3>Google Calendar &amp; Drive</h3>
-        <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
+        <p class="muted small">Send your dates, course tasks and weekly classes to their own <em>nurel’s nook</em> calendar in Google (with reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
         ${location.protocol === 'file:' ? `<p class="g-file small">${icon('alert')}<span>You’re using the desktop file, and Google doesn’t allow sign-in from a file. To connect Calendar or Drive, open the web version: <a href="https://nurellalala.github.io/sunlit-quill-study/" target="_blank" rel="noopener">nurellalala.github.io/sunlit-quill-study</a>. Here you can still use <em>Import from Google Calendar</em> and <em>Export backup</em>.</span></p>` : ''}
         <div class="g-rows" aria-live="polite"></div>
+        <label class="switch"><input type="checkbox" data-s="autoSync" ${s.settings.google?.autoSync !== false ? 'checked' : ''}><span></span> Sync the calendar automatically</label>
+        <p class="muted small">Changes go to Google a few seconds after you make them, deletions too, and Google’s events are fetched every half hour. Classes are sent as weekly events between their semester’s start and end dates (set them in Courses). Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Sync now</em> button.</p>
         <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
         <p class="muted small">While the app is open, today’s backup goes to your connected Drive account. Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Back up now</em> button.</p>
         <details class="small muted"><summary>Client ID (already set up, nothing to paste)</summary>
@@ -454,6 +456,7 @@ async function openSettings() {
         if (k === 'chime') update((st) => (st.settings.chime = e.target.checked));
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
         if (k === 'autoBackup') setAutoBackup(e.target.checked);
+        if (k === 'autoSync') setAutoSync(e.target.checked);
         if (k === 'gClient') update((st) => { st.settings.google = { ...(st.settings.google || {}), clientId: e.target.value.trim() }; });
         if (k === 'autoTheme') {
           update((st) => (st.settings.autoTheme = e.target.checked));

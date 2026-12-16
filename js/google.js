@@ -7,13 +7,13 @@
 //   Drive:    backups go to the app's private folder in that account's Drive (appDataFolder), so they
 //             don't clutter your files; restore brings the latest one back.
 // Access tokens live only in memory and last about an hour; Connect again after that.
-import { getState, update } from './store.js';
+import { getState, update, subscribe, byId } from './store.js';
 import { toast } from './ui.js';
 import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
 
 const SCOPES = {
-  calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly email', // .readonly: to see every calendar you have, not only the main one
+  calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.app.created email', // .readonly: see every calendar; .app.created: make and fill the app's own “nurel’s nook” calendar
   drive: 'https://www.googleapis.com/auth/drive.appdata email',
 };
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -142,25 +142,132 @@ function toGoogle(ev) {
   return body;
 }
 
-/** Copy the app's dates (from 30 days ago on) to Google Calendar; updates ones sent before. */
-async function pushEvents() {
-  const from = ymd(addDays(new Date(), -30));
-  const list = getState().events.filter((e) => e.date >= from);
-  const ids = {};
-  let n = 0;
-  for (const ev of list) {
-    const body = JSON.stringify(toGoogle(ev));
-    const headers = { 'Content-Type': 'application/json' };
-    let out;
-    if (ev.gcalId) {
-      out = await api('calendar', `${CAL}/${encodeURIComponent(ev.gcalId)}`, { method: 'PUT', headers, body }).catch(() => null);
-    }
-    if (!out) out = await api('calendar', CAL, { method: 'POST', headers, body });
-    ids[ev.id] = out.id;
-    n++;
+/* ---------------- Sending the app's dates to Google ----------------
+ * Everything goes to the app's own calendar in your Google account, “nurel’s nook” (made on the first
+ * sync), so it can be shown or hidden in Google Calendar on its own: your dates, course tasks and the
+ * weekly classes of every semester with start and end dates (as repeating events). Each Google event
+ * carries the app's key, so a change in the app updates it and a deletion in the app deletes it.
+ */
+const API = 'https://www.googleapis.com/calendar/v3';
+const NOOK_NAME = 'nurel’s nook';
+const NOOK_NOTE = 'Dates, course tasks and classes from nurel’s nook. Changes made here are replaced at the next sync: edit them in the app.';
+
+/** A request that returns the Response instead of throwing (for the steps that have a fallback). */
+async function raw(url, opts = {}) {
+  if (!isConnected('calendar')) await connect('calendar');
+  return fetch(url, { ...opts, headers: { Authorization: `Bearer ${tokens.calendar.value}`, ...(opts.headers || {}) } });
+}
+
+/** The id of the app's own Google calendar, making it if needed; 'primary' if Google won't allow that. */
+async function nookCalendar() {
+  const saved = cfg().nookCal;
+  if (saved) {
+    const r = await raw(`${API}/calendars/${encodeURIComponent(saved)}`);
+    if (r.ok) return saved;
   }
-  update((s) => s.events.forEach((e) => { if (ids[e.id]) e.gcalId = ids[e.id]; }), { silent: true });
-  return n;
+  // made from another computer already? find it by name
+  const list = await raw(`${API}/users/me/calendarList?minAccessRole=owner&maxResults=250`);
+  if (list.ok) {
+    const found = ((await list.json()).items || []).find((c) => c.summary === NOOK_NAME && (c.description || '').includes('nurel’s nook'));
+    if (found) { setCfg({ nookCal: found.id }, true); return found.id; }
+  }
+  const r = await raw(`${API}/calendars`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ summary: NOOK_NAME, description: NOOK_NOTE, timeZone: tz() }) });
+  if (!r.ok) {
+    if (!cfg().nookCalWarned) toast('Google didn’t allow making a separate “nurel’s nook” calendar, so your dates go to your main calendar. To use a separate one, press Sync Google and allow “Make secondary calendars” on Google’s screen.', { kind: 'info', timeout: 10000 });
+    setCfg({ nookCalWarned: true, calendarConsent: true }, true);
+    return 'primary';
+  }
+  const cal = await r.json();
+  setCfg({ nookCal: cal.id, nookCalWarned: false }, true);
+  return cal.id;
+}
+
+const hash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const courseLabel = (id) => { const c = id && byId('courses', id); return c ? [c.code, c.name].filter(Boolean).join(' · ') : ''; };
+const NOTE = 'Added from nurel’s nook';
+
+/** Everything the app sends to Google, as { key: event body }. */
+function wanted() {
+  const s = getState();
+  const out = {};
+  for (const ev of s.events) {
+    const b = toGoogle(ev);
+    const course = courseLabel(ev.courseId);
+    b.description = [ev.notes, course && `Course: ${course}`, NOTE].filter(Boolean).join('\n\n');
+    out[`ev:${ev.id}`] = b;
+  }
+  for (const t of s.tasks) {
+    if (!t.due) continue;
+    out[`task:${t.id}`] = {
+      summary: `${t.done ? '✓' : '☐'} ${t.title}`,
+      description: [courseLabel(t.courseId) && `Task · ${courseLabel(t.courseId)}`, NOTE].filter(Boolean).join('\n\n'),
+      start: { date: t.due }, end: { date: ymd(addDays(parseYmd(t.due), 1)) },
+      transparency: 'transparent', reminders: { useDefault: false },
+    };
+  }
+  for (const cl of s.classes) {
+    const c = byId('courses', cl.courseId);
+    const sem = c && s.semesters.find((x) => x.id === c.semesterId);
+    if (!c || !sem?.start || !sem?.end || sem.end < sem.start) continue; // classes repeat between the semester's dates
+    let first = parseYmd(sem.start);
+    while (first.getDay() !== cl.day) first = addDays(first, 1);
+    const day = ymd(first);
+    if (day > sem.end) continue;
+    out[`class:${cl.id}`] = {
+      summary: `${c.code || c.name}${cl.kind ? ` ${cl.kind}` : ''}${cl.title ? ` · ${cl.title}` : ''}`,
+      location: cl.room || '',
+      description: [c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
+      start: { dateTime: `${day}T${cl.start}:00`, timeZone: tz() },
+      end: { dateTime: `${day}T${cl.end || cl.start}:00`, timeZone: tz() },
+      recurrence: [`RRULE:FREQ=WEEKLY;UNTIL=${sem.end.replace(/-/g, '')}T235959Z`],
+      reminders: { useDefault: false },
+    };
+  }
+  return out;
+}
+/** A fingerprint of everything to send, to know whether anything changed since the last sync. */
+export const calendarSignature = () => hash(JSON.stringify(wanted()));
+export const calendarPending = () => !!cfg().calendarEmail && calendarSignature() !== cfg().syncSig;
+
+/** Brings the app's calendar in Google in line with the app. Returns { created, updated, removed }. */
+async function pushEvents() {
+  const cal = await nookCalendar();
+  const calUrl = `${API}/calendars/${encodeURIComponent(cal)}/events`;
+  // dates sent to the main calendar by earlier versions: take them away (they come back in the new calendar)
+  const old = getState().events.filter((e) => e.gcalId);
+  for (const e of old) await raw(`${API}/calendars/primary/events/${encodeURIComponent(e.gcalId)}`, { method: 'DELETE' }).catch(() => {});
+  if (old.length) update((s) => s.events.forEach((e) => { delete e.gcalId; }), { silent: true });
+
+  // what's there now
+  const have = {};
+  let page = '';
+  do {
+    const q = new URLSearchParams({ privateExtendedProperty: 'nookApp=1', maxResults: '2500', ...(page ? { pageToken: page } : {}) });
+    const data = await api('calendar', `${calUrl}?${q}`);
+    for (const g of data.items || []) {
+      const key = g.extendedProperties?.private?.nookKey;
+      if (key && g.status !== 'cancelled') have[key] = g;
+    }
+    page = data.nextPageToken || '';
+  } while (page);
+
+  const want = wanted();
+  const jobs = [];
+  let created = 0, updated = 0, removed = 0;
+  for (const [key, body] of Object.entries(want)) {
+    const h = hash(JSON.stringify(body));
+    const full = JSON.stringify({ ...body, extendedProperties: { private: { nookApp: '1', nookKey: key, nookHash: h } } });
+    const g = have[key];
+    if (!g) jobs.push(() => api('calendar', calUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => created++));
+    else if (g.extendedProperties.private.nookHash !== h) jobs.push(() => api('calendar', `${calUrl}/${encodeURIComponent(g.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => updated++));
+  }
+  for (const [key, g] of Object.entries(have)) {
+    if (!want[key]) jobs.push(() => raw(`${calUrl}/${encodeURIComponent(g.id)}`, { method: 'DELETE' }).then((r) => { if (r.ok || r.status === 410 || r.status === 404) removed++; }));
+  }
+  // a few at a time, so Google doesn't say "too many requests"
+  for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map((j) => j()));
+  setCfg({ syncSig: hash(JSON.stringify(want)) }, true);
+  return { created, updated, removed, cal };
 }
 
 /* Google's own event colours (an event can have one instead of its calendar's colour) */
@@ -181,7 +288,8 @@ async function calendars() {
 
 /** Bring in Google Calendar events from two months ago to eight months ahead (shown, not edited). */
 async function pullEvents() {
-  const { list, limited } = await calendars();
+  const { list: all, limited } = await calendars();
+  const list = all.filter((c) => c.id !== cfg().nookCal); // the app's own calendar is already in the app
   const events = [];
   for (const cal of list) {
     let page = '';
@@ -196,7 +304,7 @@ async function pullEvents() {
       catch (e) { if (cal.id === 'primary' || cal.primary) throw e; break; } // one calendar that can't be read doesn't stop the rest
       page = data.nextPageToken || '';
       for (const g of data.items || []) {
-        if (g.status === 'cancelled' || g.extendedProperties?.private?.nookId) continue; // skip the app's own dates
+        if (g.status === 'cancelled' || g.extendedProperties?.private?.nookId || g.extendedProperties?.private?.nookApp) continue; // skip the app's own dates
         const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
         const date = dt ? ymd(dt) : g.start?.date;
         if (!date) continue;
@@ -214,7 +322,7 @@ async function pullEvents() {
   }
   update((s) => {
     s.googleEvents = events;
-    s.googleCalendars = list.map(({ id, name, color }) => ({ id, name, color }));
+    s.googleCalendars = list.map(({ id, name, color }) => ({ id, name, color })).filter((c) => events.some((e) => e.cal === c.name));
     s.settings.google = { ...(s.settings.google || {}), lastSync: Date.now() };
   });
   if (limited) {
@@ -227,10 +335,53 @@ async function pullEvents() {
 
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-export async function syncCalendar() {
-  const sent = await pushEvents();
-  const got = await pullEvents();
-  toast(`Sent ${sent} date${sent === 1 ? '' : 's'} to ${accountOf('calendar') || 'Google Calendar'} and brought in ${got} Google event${got === 1 ? '' : 's'}.`, { title: 'Calendar synced', kind: 'success' });
+let syncing = false;
+export async function syncCalendar({ quiet = false } = {}) {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const sent = await pushEvents();
+    const got = await pullEvents();
+    if (!quiet) {
+      const parts = [sent.created && `${sent.created} added`, sent.updated && `${sent.updated} updated`, sent.removed && `${sent.removed} removed`].filter(Boolean);
+      toast(`${parts.length ? `In the “${sent.cal === 'primary' ? 'main' : NOOK_NAME}” calendar: ${parts.join(', ')}.` : 'Google already had all your dates.'} Brought in ${got} Google event${got === 1 ? '' : 's'}.`, { title: 'Calendar synced', kind: 'success' });
+    }
+  } finally { syncing = false; }
+}
+
+/* ---------------- Automatic calendar sync ----------------
+ * While Google's sign-in is fresh (an hour after connecting or syncing), changes go to Google a few
+ * seconds after you make them, and Google's events are fetched every half hour. When the sign-in has
+ * run out, the app asks at most once a day with a one-click "Sync now" (Google needs that click).
+ */
+export const autoSyncOn = () => cfg().autoSync !== false;
+export const setAutoSync = (on) => setCfg({ autoSync: !!on });
+let syncTimer = 0, syncAsking = false;
+async function autoSync({ pull = false } = {}) {
+  if (!autoSyncOn() || !cfg().calendarEmail || location.protocol === 'file:' || !navigator.onLine || syncing) return;
+  const pending = calendarPending();
+  const stale = Date.now() - (cfg().lastSync || 0) > 30 * 60_000;
+  if (!pending && !(pull && stale)) return;
+  if (isConnected('calendar')) {
+    try { await syncCalendar({ quiet: true }); } catch (e) { console.warn('Calendar sync failed, will try again later', e); }
+    return;
+  }
+  if (syncAsking || cfg().syncAsked === dayKey()) return;
+  syncAsking = true;
+  setCfg({ syncAsked: dayKey() }, true);
+  toast(pending ? 'You have calendar changes that aren’t in Google Calendar yet.' : 'Bring in your latest Google Calendar events?', {
+    title: 'Google Calendar', kind: 'info', timeout: 0,
+    actions: [
+      { label: 'Sync now', onClick: async () => { syncAsking = false; try { await connect('calendar'); await syncCalendar(); } catch (e) { toast(e.message, { title: 'Google', kind: 'error', timeout: 8000 }); } } },
+      { label: 'Later', onClick: () => { syncAsking = false; } },
+    ],
+  });
+}
+export function initAutoSync() {
+  subscribe(() => { clearTimeout(syncTimer); syncTimer = setTimeout(() => autoSync(), 5000); });
+  setTimeout(() => autoSync({ pull: true }), 20_000);
+  setInterval(() => autoSync({ pull: true }), 30 * 60_000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(() => autoSync({ pull: true }), 4000));
 }
 
 /** Google events on a day (one-day ones; events over several days are drawn as bars, see spansOn). */
