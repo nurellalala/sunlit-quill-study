@@ -1,7 +1,7 @@
 // Courses: one page per course with its tasks, upcoming dates (exams, deadlines) and files.
 // Route: #/courses/<courseId>. Files live in the course's folder (see js/vault.js); click one to open it.
 import { getState, update, subscribe, byId, folderFor, ensureFolder, forgetCourse } from './store.js';
-import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtTimeRange, fmtBytes, ymd } from './util.js';
+import { esc, uid, todayStr, countdown, fmtDate, fmtTime, fmtTimeRange, fmtBytes, ymd, meter } from './util.js';
 import { icon } from './icons.js';
 import { toast, confirmBox, formData } from './ui.js';
 import { navigate, current } from './router.js';
@@ -118,7 +118,7 @@ function coursePage(s, c) {
           <button class="icon-btn sm" data-a="delCourse" data-id="${c.id}" aria-label="Delete course">${icon('trash')}</button></div>
       </div>
       <div class="ch-stats">
-        <div><span class="ch-num">${done}<small>/${tasks.length}</small></span><span class="ch-lbl">tasks done</span><div class="progress"><i style="width:${pct}%"></i></div></div>
+        <div><span class="ch-num">${done}<small>/${tasks.length}</small></span><span class="ch-lbl">tasks done</span>${meter(pct, { key: `course:${c.id}`, tip: tasks.length ? `${done} of ${tasks.length} tasks done${tasks.length - done ? ` · ${tasks.length - done} left` : ' · all done!'}` : 'No tasks yet', cls: 'm-accent' })}</div>
         <div><span class="ch-num ch-next">${next ? esc(next.title) : '—'}</span><span class="ch-lbl">${next ? `next date · <span class="countdown sm cd-${ncd.cls}">${ncd.text}</span>` : 'no upcoming dates'}</span></div>
         <div><span class="ch-num">${fmtStudy(courseMonthMinutes(c.id))}</span><span class="ch-lbl">studied this month · <button class="link-btn" data-a="pick" data-id="study">see more</button></span></div>
         <div><span class="ch-num">${files.length}</span><span class="ch-lbl">file${files.length === 1 ? '' : 's'}</span></div>

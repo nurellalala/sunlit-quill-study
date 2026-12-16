@@ -958,3 +958,47 @@ a.wev.gev { text-decoration: none; color: inherit; }
 /* a second "New chapter" at the bottom of a long chapter list, so you needn't scroll back up */
 .toc-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 .toc-foot p { margin: 0; }
+
+/* ---------- progress meters (books, book overview, courses): fill in, milestones, hover numbers ---------- */
+.meter { position: relative; display: flex; align-items: center; gap: 0.5rem; margin: 0.45rem 0; outline: none; cursor: default; --m-fill: linear-gradient(90deg, var(--emerald), var(--verdigris), var(--brass)); --m-glow: rgba(var(--brass-rgb), 0.55); }
+.meter.m-accent { --m-fill: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); --m-glow: color-mix(in srgb, var(--accent) 60%, transparent); }
+.m-track { position: relative; flex: 1; height: 9px; border-radius: 999px; background: rgba(43, 29, 22, 0.12); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15); transition: height 0.2s var(--ease); }
+.book-item .m-track { background: rgba(255, 255, 255, 0.14); }
+:root[data-mode='light'] .book-item .m-track { background: rgba(60, 40, 20, 0.12); }
+.meter.thin { margin: 0.35rem 0 0; }
+.meter.thin .m-track { height: 5px; }
+.m-fill { position: absolute; inset: 0 auto 0 0; width: var(--p); border-radius: inherit; background: var(--m-fill); overflow: hidden; animation: m-grow 1s cubic-bezier(.2, .8, .2, 1) both; }
+.meter.still .m-fill { animation: none; }
+/* a soft light glides along the bar now and then, so it feels alive */
+.m-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%); transform: translateX(-100%); animation: m-glint 4.5s ease-in-out 1.2s infinite; }
+/* the leading edge: a little glowing bead */
+.m-bead { position: absolute; left: min(var(--p), calc(100% - 4px)); top: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; box-shadow: 0 0 0 2px var(--m-glow), 0 0 10px var(--m-glow); opacity: 0; transition: opacity 0.2s; z-index: 1; }
+.meter:is(:hover, :focus-visible) .m-bead, .book-item:hover .m-bead { opacity: 1; }
+.meter:not(.still) .m-bead { animation: m-bead-in 1s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes m-bead-in { from { left: 0; } }
+.meter:not(.thin):is(:hover, :focus-visible) .m-track { height: 13px; }
+.book-item:hover .meter.thin .m-track { height: 7px; }
+.m-tick { position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(43, 29, 22, 0.28); z-index: 2; transition: transform 0.25s var(--ease), background 0.25s; }
+.book-item .m-tick { background: rgba(255, 255, 255, 0.35); }
+.m-tick.on { background: rgba(255, 255, 255, 0.85); }
+.meter:is(:hover, :focus-visible) .m-tick, .book-item:hover .m-tick { transform: translate(-50%, -50%) scale(1.6); }
+.m-pct { font: 600 0.78rem/1 var(--f-serif); color: var(--ink-soft); min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; transition: color 0.2s, transform 0.2s; }
+.meter.thin .m-pct { font-size: 0.68rem; min-width: 2.4em; opacity: 0.75; color: inherit; }
+.meter:is(:hover, :focus-visible) .m-pct, .book-item:hover .m-pct { color: var(--accent-text); opacity: 1; transform: scale(1.08); }
+.meter.full .m-track { box-shadow: 0 0 12px var(--m-glow); }
+.meter.full .m-fill { animation: m-grow 1s cubic-bezier(.2, .8, .2, 1) both, m-pulse 2.6s ease-in-out 1s infinite; }
+.meter.full.still .m-fill { animation: m-pulse 2.6s ease-in-out infinite; }
+.meter.full .m-pct { color: var(--emerald-deep, var(--emerald)); }
+/* the numbers, in a little bubble above the bar */
+.m-tip { position: absolute; left: clamp(0px, calc(var(--p) - 4.5rem), calc(100% - 9rem)); bottom: calc(100% + 8px); width: max-content; max-width: min(17rem, 90vw); padding: 0.4rem 0.6rem; border-radius: 9px; font: 500 0.76rem/1.35 var(--f-serif); color: #fdf6ea; background: rgba(32, 22, 17, 0.94); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity 0.18s, transform 0.18s; z-index: 20; white-space: normal; }
+.meter:is(:hover, :focus-visible) .m-tip { opacity: 1; transform: none; }
+.book-item .meter .m-tip { bottom: calc(100% + 6px); }
+@keyframes m-grow { from { width: 0; } }
+@keyframes m-glint { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+@keyframes m-pulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.18) saturate(1.1); } }
+/* the timer drawer's bar gets the same bead and glint */
+.dr-bar { position: relative; overflow: visible; transition: height 0.2s; }
+.dr-bar:hover { height: 7px; }
+.dr-bar i { position: relative; border-radius: inherit; overflow: hidden; }
+.dr-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%); transform: translateX(-100%); animation: m-glint 4.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .m-fill, .m-fill::after, .dr-bar i::after, .meter.full .m-fill { animation: none !important; } }

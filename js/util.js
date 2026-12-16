@@ -103,3 +103,17 @@ export const blobToDataURL = (blob) =>
   });
 
 export const dataURLToBlob = async (url) => (await fetch(url)).blob();
+
+/** A progress bar that fills in when it appears, lights up milestones (25/50/75%), shows its numbers
+ *  on hover or keyboard focus, and glows when it reaches 100%. `focus` is false inside buttons. */
+const seenMeters = new Set(); // fill in from empty the first time only, not on every repaint
+export function meter(pct, { tip = '', label = true, thin = false, focus = true, cls = '', key = '' } = {}) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const k = key || `${cls}|${tip.split('·')[0]}`;
+  if (seenMeters.has(k)) cls += ' still'; else seenMeters.add(k);
+  const shown = p >= 100 ? '100%' : `${p < 10 && p > 0 ? p.toFixed(1) : Math.floor(p)}%`;
+  return `<span class="meter ${thin ? 'thin' : ''} ${p >= 100 ? 'full' : ''} ${cls}" style="--p:${p}%" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}"${tip ? ` aria-label="${esc(tip)}"` : ''}${focus ? ' tabindex="0"' : ''}>
+    <span class="m-track">${[25, 50, 75].map((t) => `<b class="m-tick ${p >= t ? 'on' : ''}" style="left:${t}%"></b>`).join('')}<i class="m-fill"></i><i class="m-bead"></i></span>
+    ${label ? `<span class="m-pct">${p >= 100 ? '✓ ' : ''}${shown}</span>` : ''}
+    ${tip ? `<span class="m-tip" role="tooltip">${esc(tip)}</span>` : ''}</span>`;
+}

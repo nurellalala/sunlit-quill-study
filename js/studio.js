@@ -1,7 +1,7 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor, forgetBook } from './store.js';
 import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
-import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate } from './util.js';
+import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate, meter } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
 import { putBlob, delBlob, blobURL } from './db.js';
@@ -146,7 +146,7 @@ function bookItem(b, on) {
   return `<li><button class="book-item ${on ? 'on' : ''}" data-a="selectBook" data-id="${b.id}">
     <span class="mini-cover" style="--c:${esc(b.coverColor)}">${b.hasCover ? `<img data-cover="${b.id}" alt="">` : esc(b.title[0] || '?')}</span>
     <span class="bi-text"><strong>${esc(b.title)}</strong><small>${fmtNum(w)} words · ${esc(b.status || '')}</small>${genresOf(b).length ? `<span class="genre-mini">${genresOf(b).slice(0, 3).map((g) => `<i>${esc(g)}</i>`).join('')}</span>` : ''}
-      <span class="progress thin"><i style="width:${pct}%"></i></span></span></button></li>`;
+      ${meter(pct, { key: `book:${b.id}`, thin: true, focus: false, tip: b.goal ? `${fmtNum(w)} of ${fmtNum(b.goal)} words · ${fmtNum(Math.max(0, b.goal - w))} to go` : 'No word goal yet: set one in Overview' })}</span></button></li>`;
 }
 
 const emptyStudio = () => `<div class="empty-state card-parchment">${icon('quill', 'xl')}<h2>Every library begins with one book.</h2>
@@ -209,7 +209,7 @@ function overview(b) {
     <div class="card-parchment wc-card">
       <h3>Word count</h3>
       <p class="lead-num" data-live="words">${fmtNum(words)} <small>of ${fmtNum(b.goal)}</small></p>
-      <div class="progress"><i style="width:${pct}%"></i></div>
+      ${meter(pct, { key: `ov:${b.id}`, tip: pct >= 100 ? 'Goal reached! Raise the word goal to keep going' : `${fmtNum(Math.max(0, b.goal - words))} words to go · next milestone ${fmtNum(Math.ceil(((Math.floor(pct / 25) + 1) * 25 / 100) * b.goal))} words (${(Math.floor(pct / 25) + 1) * 25}%)` })}
       <p class="muted small">${pct.toFixed(1)}% · ${fmtNum(Math.max(0, b.goal - words))} to go · ${b.chapters.length} chapters · ${chars} characters</p>
       <label class="field"><span>Words written outside the editor</span><input class="input sm" type="number" min="0" data-f="extraWords" value="${Number(b.extraWords) || 0}"></label>
       <h4>Last 14 days</h4>
