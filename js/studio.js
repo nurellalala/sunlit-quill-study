@@ -102,16 +102,19 @@ function paintZoom() {
 }
 const book = () => byId('books', getState().settings.activeBookId) || getState().books[0] || null;
 const tab = () => (TABS.some(([k]) => k === current().sub) ? current().sub : 'overview');
+// Book Studio opens on the bookshelf (#/studio); a book opens when you pick its spine (#/studio/overview …)
+const onShelf = () => !TABS.some(([k]) => k === current().sub);
 
 export function render() {
   if (!root) return;
   if (current().sub === 'playlists') return navigate('music'); // old address of the playlists
   const s = getState();
   const b = book();
+  if (onShelf() || !b) { root.innerHTML = shelfView(s); hydrateCovers(); return; }
   const scrollY = root.querySelector('.studio-main')?.scrollTop || 0;
   root.innerHTML = `
     <div class="view-head">
-      <div><p class="eyebrow">Book Creation Studio</p><h1>${b ? esc(b.title) : 'Your books'}</h1></div>
+      <div><p class="eyebrow"><button class="link-btn back-shelf" data-a="toShelf">${icon('left')} Bookshelf</button> · Book Creation Studio</p><h1>${b ? esc(b.title) : 'Your books'}</h1></div>
       <div class="view-tabs" role="tablist">${TABS.map(([k, l, ic]) => `<button class="tab ${tab() === k ? 'on' : ''}" data-a="tab" data-tab="${k}">${icon(ic)}<span>${l}</span></button>`).join('')}</div>
     </div>
     <div class="studio-layout">
@@ -124,6 +127,49 @@ export function render() {
   root.querySelector('.studio-main').scrollTop = scrollY;
   paintZoom();
   hydrateCovers();
+}
+
+/* ---------------- The bookshelf: every book as a spine on wooden shelves ---------------- */
+const hashN = (str) => [...String(str)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function spine(b) {
+  const w = bookWords(b);
+  const pct = Math.min(100, (w / (b.goal || 1)) * 100);
+  const h = hashN(b.id);
+  const thick = Math.round(46 + Math.min(1, w / 90000) * 34);  // more words, a thicker book
+  const tall = 86 + (h % 12);                                   // books are not all the same height
+  return `<button class="spine" data-a="selectBook" data-id="${b.id}" style="--c:${esc(b.coverColor || '#5a2e22')};--w:${thick}px;--h:${tall}%" aria-label="Open ${esc(b.title)}">
+    ${b.hasCover ? `<img data-cover="${b.id}" alt="">` : ''}
+    <span class="sp-band top"></span>
+    <span class="sp-title">${esc(b.title)}</span>
+    <span class="sp-band bottom"></span>
+    <span class="sp-done" style="--p:${pct}%" aria-hidden="true"></span>
+    <span class="sp-card" aria-hidden="true">
+      <span class="sp-cover" style="--c:${esc(b.coverColor || '#5a2e22')}">${b.hasCover ? `<img data-cover="${b.id}" alt="">` : esc(b.title[0] || '?')}</span>
+      <span class="sp-info"><strong>${esc(b.title)}</strong>
+        ${b.tagline ? `<em>${esc(b.tagline)}</em>` : ''}
+        <small>${fmtNum(w)} words · ${esc(b.status || 'Idea')}</small>
+        ${genresOf(b).length ? `<span class="genre-mini">${genresOf(b).slice(0, 3).map((g) => `<i>${esc(g)}</i>`).join('')}</span>` : ''}
+        ${meter(pct, { key: `spine:${b.id}`, thin: true, focus: false })}
+        <span class="sp-open">Open book →</span></span>
+    </span>
+  </button>`;
+}
+function shelfView(s) {
+  const books = s.books;
+  const per = innerWidth < 600 ? 5 : innerWidth < 1000 ? 8 : 12;
+  const rows = [];
+  for (let i = 0; i < books.length; i += per) rows.push(books.slice(i, i + per));
+  if (!rows.length || rows[rows.length - 1].length >= per) rows.push([]);
+  const total = books.reduce((n, b) => n + bookWords(b), 0);
+  return `
+    <div class="view-head">
+      <div><p class="eyebrow">Book Creation Studio</p><h1>Your bookshelf</h1>
+        <p class="muted small">${books.length ? `${books.length} book${books.length === 1 ? '' : 's'} · ${fmtNum(total)} words written. Pick a spine to open a book.` : 'No books yet. Start your first one.'}</p></div>
+      <button class="btn btn-primary" data-a="newBook">${icon('plus')} New book</button>
+    </div>
+    <div class="bookcase">
+      ${rows.map((r, i) => `<div class="shelf-row">${r.map(spine).join('')}${i === rows.length - 1 ? `<button class="spine add" data-a="newBook" aria-label="Start a new book">${icon('plus')}<span class="sp-title">New book</span></button>` : ''}<span class="bookend"></span></div>`).join('')}
+    </div>`;
 }
 
 function bookItem(b, on) {
@@ -423,7 +469,8 @@ async function onClick(e) {
   }
   switch (a) {
     case 'tab': return navigate('studio', el.dataset.tab);
-    case 'selectBook': return update((s) => (s.settings.activeBookId = id));
+    case 'selectBook': update((s) => (s.settings.activeBookId = id)); return onShelf() ? navigate('studio', 'overview') : undefined;
+    case 'toShelf': return navigate('studio');
     case 'newBook': return newBook();
     case 'deleteBook': return deleteBook(b);
     case 'removeCover':
@@ -559,6 +606,7 @@ async function deleteBook(b) {
     if (f) { f.kind = 'custom'; f.name = `${b.title} (archived)`; f.refId = null; }
     s.settings.activeBookId = s.books[0]?.id || null;
   });
+  navigate('studio');
 }
 
 function logWords(b) {
