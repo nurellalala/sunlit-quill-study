@@ -3,6 +3,7 @@ import { getState, update, subscribe, activeBook, bookWords, byId, folderFor } f
 import { classesOnDate, classLabel, classColor } from './schedule.js';
 import { esc, fmtNum, countdown, todayStr, fmtDate, fmtTime, fmtTimeRange, wordCount } from './util.js';
 import { navigate } from './router.js';
+import { chapterHtml } from './editor.js';
 import * as timer from './timer.js';
 
 let el;
@@ -54,13 +55,20 @@ function render() {
   body.innerHTML = tab === 'course' ? courseView(s) : tab === 'calendar' ? calendarView(s) : manuscriptView();
 }
 
-/** The last few sentences of the chapter, starting at a sentence so it reads cleanly. */
-function chapterTail(text, max = 300) {
-  const t = (text || '').trim();
-  if (t.length <= max) return { lead: false, text: t };
-  const cut = t.slice(-max);
-  const m = cut.search(/[.!?…]["”’]?\s+\S/);
-  return { lead: true, text: m >= 0 && m < max * 0.6 ? cut.slice(cut.slice(m).search(/\s\S/) + m + 1) : cut.replace(/^\S*\s/, '') };
+/* The end of the chapter as it looks in the manuscript: its paragraphs, italics, centred lines and
+   the book's Page style (size, alignment, line spacing, indent), with the caret after the last word. */
+const pageCls = (b) => { const pg = { size: 'n', align: 'left', lh: 'normal', para: 'space', ...(b?.page || {}) }; return `pg-${pg.size} pg-${pg.align} pg-lh-${pg.lh} pg-${pg.para}`; };
+function chapterPage(ch) {
+  if (!ch) return { lead: false, html: '<p><span class="caret"></span></p>' };
+  const t = document.createElement('template');
+  t.innerHTML = chapterHtml(ch);
+  const blocks = [...t.content.children].filter((n) => n.textContent.trim() || n.matches('hr'));
+  const keep = blocks.slice(-10); // only the last few paragraphs fit on the little screen
+  let last = keep[keep.length - 1];
+  if (!last || last.matches('hr')) { last = document.createElement('p'); keep.push(last); }
+  const caret = document.createElement('span'); caret.className = 'caret';
+  (last.matches('ul, ol') ? last.lastElementChild || last : last).append(caret);
+  return { lead: blocks.length > keep.length || keep.length > 3, html: keep.map((n) => n.outerHTML).join('') };
 }
 
 function manuscriptView() {
@@ -70,12 +78,12 @@ function manuscriptView() {
   const ch = b.chapters[b.chapters.length - 1];
   const words = bookWords(b);
   const pct = Math.min(100, (words / (b.goal || 1)) * 100);
-  const tail = chapterTail(ch?.text);
+  const tail = chapterPage(ch);
   return `
     <div class="lt-doc">
       <div class="lt-meta"><span class="lt-pill">${esc(ch?.title || 'No chapters yet')}</span><span class="lt-wc">${fmtNum(wordCount(ch?.text || ''))} words</span></div>
       <p class="lt-title">${esc(b.title)}</p>
-      <p class="lt-text">${tail.lead ? '<span class="lt-fade">…</span>' : ''}${esc(tail.text)}<span class="caret"></span></p>
+      <div class="lt-ms ${pageCls(b)} ${tail.lead ? 'lead' : ''}"><div class="lt-ms-in">${tail.html}</div></div>
     </div>
     <div class="lt-foot">
       <div class="lt-bar"><i style="width:${Math.max(pct, 1.5)}%"></i></div>
