@@ -20,6 +20,10 @@ import { swatches, buttonChoices } from './theme.js';
 import { bgSource, bgURL, activeTheme, ensureTheme } from './background.js';
 import { exportBackup, importBackup, wipeEverything, startFresh, storageEstimate } from './backup.js';
 import { stop as stopMusic } from './player.js';
+import { pillCourses } from './semesters.js';
+/* the subjects to study: this semester's courses (all of them when no semester is current), plus the
+   one you picked before if it belongs to another semester, so your choice never disappears */
+const studyChoices = (s) => { const list = pillCourses(); const picked = s.courses.find((c) => c.id === s.settings.studyCourse); return picked && !list.includes(picked) ? [...list, picked] : list; };
 
 const TEXT_SIZES = [[90, 'Small'], [100, 'Normal'], [112, 'Large'], [125, 'Larger'], [140, 'Largest']];
 
@@ -187,7 +191,7 @@ function renderDrawer() {
     <div class="dr-sessions" aria-label="Session counter"></div>
 
     <section class="dr-sec"><h3>Studying</h3>
-      <div class="chip-row subj-row">${[{ id: '', name: 'General', color: '' }, ...s.courses].map((c) => `<button class="chip subj ${(s.settings.studyCourse || '') === c.id ? 'on' : ''}" data-d="subject" data-id="${c.id}" ${c.color ? `style="--c:${esc(c.color)}"` : ''}><i></i>${esc(c.code || c.name)}</button>`).join('')}</div>
+      <div class="chip-row subj-row">${[{ id: '', name: 'General', color: '' }, ...studyChoices(s)].map((c) => `<button class="chip subj ${(s.settings.studyCourse || '') === c.id ? 'on' : ''}" data-d="subject" data-id="${c.id}" ${c.color ? `style="--c:${esc(c.color)}"` : ''}><i></i>${esc(c.code || c.name)}</button>`).join('')}</div>
       <p class="muted small">Focus time is added to this subject. See it by day and month in Courses → Study time.</p>
     </section>
 
