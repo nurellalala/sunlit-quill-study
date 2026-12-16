@@ -30,6 +30,7 @@ export function mountStudio(el) {
     paintToolbar(root.querySelector('.ms-toolbar'), page);
   });
   el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript')) onPaste(e); });
+  el.addEventListener('pointerdown', charDrag);
   // text size menu: remember the selection before the menu takes focus, then size it
   let sizeRange = null;
   el.addEventListener('pointerdown', (e) => {
@@ -260,6 +261,57 @@ function manuscript(b) {
 }
 
 /* ---------------- Characters ---------------- */
+/* rearranging characters: ← → on each card, or drag a card by its grip (mouse or finger).
+   The order is kept in the characters list itself, among this book's characters. */
+function setCharOrder(ids) {
+  update((s) => {
+    const mine = new Set(ids);
+    const slots = s.characters.map((c, i) => (mine.has(c.id) ? i : -1)).filter((i) => i >= 0);
+    const byIdMap = new Map(s.characters.map((c) => [c.id, c]));
+    ids.forEach((id, k) => { if (slots[k] !== undefined) s.characters[slots[k]] = byIdMap.get(id); });
+  });
+}
+function moveChar(id, d) {
+  const ids = [...root.querySelectorAll('.char-card[data-char]')].map((x) => x.dataset.char);
+  const i = ids.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  setCharOrder(ids);
+  requestAnimationFrame(() => root.querySelector(`.char-card[data-char="${id}"] [data-a="charMove"][data-d="${d}"]`)?.focus());
+}
+function charDrag(e) {
+  const grip = e.target.closest('[data-grip]');
+  if (!grip || e.button > 0) return;
+  const card = grip.closest('.char-card'), grid = card.parentElement;
+  e.preventDefault();
+  grip.setPointerCapture?.(e.pointerId);
+  const r = card.getBoundingClientRect();
+  const ghost = card.cloneNode(true);
+  Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: 0, pointerEvents: 'none', zIndex: 200 });
+  ghost.classList.add('char-ghost');
+  document.body.append(ghost);
+  card.classList.add('char-placeholder');
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = (ev) => {
+    ghost.style.left = `${ev.clientX - dx}px`; ghost.style.top = `${ev.clientY - dy}px`;
+    const over = document.elementsFromPoint(ev.clientX, ev.clientY).find((x) => x.matches?.('.char-card[data-char]') && x !== card && x !== ghost);
+    if (!over || over.parentElement !== grid) return;
+    const o = over.getBoundingClientRect();
+    const after = ev.clientY > o.bottom - o.height / 3 || (ev.clientY > o.top + o.height / 3 && ev.clientX > o.left + o.width / 2);
+    const before = [...grid.children].indexOf(card) < [...grid.children].indexOf(over);
+    grid.insertBefore(card, (after || before) ? over.nextSibling : over);
+    // keep it near the edges of the list in view while dragging
+    const sc = root; const sr = sc.getBoundingClientRect();
+    if (ev.clientY < sr.top + 60) sc.scrollTop -= 14; else if (ev.clientY > sr.bottom - 60) sc.scrollTop += 14;
+  };
+  const end = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    ghost.remove(); card.classList.remove('char-placeholder');
+    setCharOrder([...grid.querySelectorAll('.char-card[data-char]')].map((x) => x.dataset.char));
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+
 function characters(b) {
   const all = getState().characters.filter((c) => c.bookId === b.id);
   const roles = ['All', ...new Set(all.map((c) => c.role))];
@@ -277,10 +329,12 @@ function characters(b) {
 
 function charCard(c) {
   const hidden = c.spoiler && !ui.revealAll && !ui.revealed.has(c.id);
-  return `<article class="char-card card-parchment" style="--accent:${esc(c.color || '#c9a25e')}">
-    <header><div class="char-avatar">${esc((c.name || '?').split(' ').map((p) => p[0]).join('').slice(0, 2))}</div>
+  return `<article class="char-card card-parchment" data-char="${c.id}" style="--accent:${esc(c.color || '#c9a25e')}">
+    <header><button class="char-grip" data-grip="${c.id}" aria-label="Drag to move ${esc(c.name)}" title="Drag to move">${icon('grip')}</button><div class="char-avatar">${esc((c.name || '?').split(' ').map((p) => p[0]).join('').slice(0, 2))}</div>
       <div><h3>${esc(c.name)}</h3><p><span class="badge brass">${esc(c.role)}</span></p></div>
-      <div class="card-tools"><button class="icon-btn sm" data-a="editChar" data-id="${c.id}" aria-label="Edit">${icon('edit')}</button>
+      <div class="card-tools"><button class="icon-btn sm" data-a="charMove" data-d="-1" data-id="${c.id}" aria-label="Move earlier" title="Move earlier">${icon('left')}</button>
+      <button class="icon-btn sm" data-a="charMove" data-d="1" data-id="${c.id}" aria-label="Move later" title="Move later">${icon('right')}</button>
+      <button class="icon-btn sm" data-a="editChar" data-id="${c.id}" aria-label="Edit">${icon('edit')}</button>
       <button class="icon-btn sm" data-a="delChar" data-id="${c.id}" aria-label="Delete">${icon('trash')}</button></div></header>
     ${c.traits?.length ? `<div class="chip-row tight">${c.traits.map((t) => `<span class="badge emerald">${esc(t)}</span>`).join('')}</div>` : ''}
     ${c.quote ? `<blockquote>“${esc(c.quote)}”</blockquote>` : ''}
@@ -397,6 +451,7 @@ async function onClick(e) {
     case 'revealAll': ui.revealAll = el.checked; return render();
     case 'reveal': ui.revealed.add(id); return render();
     case 'hide': ui.revealed.delete(id); return render();
+    case 'charMove': return moveChar(id, +el.dataset.d);
     case 'newChar': return charModal(null);
     case 'editChar': return charModal(byId('characters', id));
     case 'delChar':
