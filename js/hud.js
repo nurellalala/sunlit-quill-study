@@ -6,6 +6,8 @@ import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
 import { icon } from './icons.js';
+
+const BRAND_CAT = new URL('../assets/brand-cat.webp', import.meta.url).href; // the app icon's sleeping face
 import { navigate, current, onRoute } from './router.js';
 import * as timer from './timer.js';
 import { togglePopout, canPopout, popoutOpen } from './popout.js';
@@ -33,7 +35,7 @@ const NAV = [
 export function initHud(host) {
   host.innerHTML = `
     <div class="brand" title="nurel’s nook · study desk & book studio">
-      <span class="brand-mark">${icon('quill')}</span>
+      <span class="brand-mark"><img src="${BRAND_CAT}" alt="" draggable="false"></span>
       <span class="brand-text"><span class="brand-name">nurel’s <em>nook</em></span><span class="brand-sub">study desk &amp; book studio</span></span>
     </div>
     <nav class="nav" aria-label="Sections">
