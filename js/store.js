@@ -52,6 +52,7 @@ function defaults() {
       bgPos: 'center',
       autoTheme: true, // recolour the app from the background picture
       google: { clientId: '', connectedOnce: false }, // Google Calendar + Drive (js/google.js)
+      spotify: { clientId: '' }, // Spotify developer app, for song artists and playlist import (js/spotify.js)
       mode: 'auto', // 'light' | 'dark' | 'auto' (follow the device)
       textSize: 100, // % of normal; each device/copy keeps its own
       focusMusic: { plId: '', pauseOnBreak: true }, // playlist that starts with focus sessions (js/nowplaying.js)

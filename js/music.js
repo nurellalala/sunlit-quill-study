@@ -10,6 +10,7 @@ import { putBlob, delBlob } from './db.js';
 import { current, navigate } from './router.js';
 import { toEmbed, coverHTML, hydrateCovers } from './embed.js';
 import * as player from './player.js';
+import { spotifyClientId, setSpotifyClientId, spotifyConnected, spotifyConnect, spotifyDisconnect, fillArtists, importPlaylist, redirectUri } from './spotify.js';
 
 export { toEmbed };
 let root;
@@ -171,7 +172,7 @@ function detail(p) {
           <button class="icon-btn xs tr-edit" data-a="editTrack" data-id="${t.id}" aria-label="Edit name of ${esc(t.title)}" title="Edit title and artist">${icon('edit')}</button>
           <button class="icon-btn xs" data-a="delTrack" data-id="${t.id}" aria-label="Remove ${esc(t.title)}">${icon('x')}</button>
         </li>`;
-      }).join('')}</ol>${p.tracks.some((t) => t.needsTitle && /^Song \d+$/.test(t.title)) ? `<p class="muted small names-note">Some songs are still missing their names. <button class="link-btn" data-a="retryNames">Look them up again</button> or tap ${icon('edit')} on a song to type it in.</p>` : ''}` : `<p class="empty-note">Let’s fill this space with melodies you love. Paste a song link or upload your own music.</p>`}
+      }).join('')}</ol>${namesNote(p)}` : `<p class="empty-note">Let’s fill this space with melodies you love. Paste a song link or upload your own music.</p>`}
       ${adding ? `
       <form class="track-add" data-pl="${p.id}">
         <input class="input sm" name="title" placeholder="Song title" autofocus>
@@ -184,6 +185,7 @@ function detail(p) {
           <textarea class="input sm" name="paste" rows="3" placeholder="https://open.spotify.com/track/…&#10;https://open.spotify.com/track/…"></textarea>
           <p class="muted small">In the Spotify app on a computer: open the playlist, click one song, press <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>⌘</kbd>+<kbd>A</kbd> on Mac) to select them all, then <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>⌘</kbd>+<kbd>C</kbd>). Paste here and press <strong>Add songs</strong>. YouTube and SoundCloud links (one per line) work too.</p>
           <button type="button" class="btn btn-sm btn-primary" data-a="pasteAdd">${icon('plus')} Add songs</button>
+          ${/spotify\.com\/(?:intl-[a-z-]+\/)?playlist\//.test(p.embedUrl || '') ? `<button type="button" class="btn btn-sm" data-a="spImport">${icon('download')} Import the whole playlist from Spotify</button>` : ''}
         </details>
       </form>` : `<button class="btn btn-sm add-track-btn" data-a="addOn">${icon('plus')} Add songs</button>`}
     </section>`;
@@ -315,6 +317,8 @@ async function onClick(e) {
       update(() => (p.tracks = p.tracks.filter((x) => x.id !== id)));
       return player.playlistChanged(p.id);
     }
+    case 'spArtists': return runSpotify({ do: 'artists', pl: p.id });
+    case 'spImport': return runSpotify({ do: 'import', pl: p.id });
     case 'editTrack': return editTrack(p, id);
     case 'retryNames': titleFailedAt.clear(); return fetchTitles(p, { tell: true });
     case 'pasteAdd': return pasteSongs(el.closest('.track-add'));
@@ -375,6 +379,71 @@ function pasteSongs(form) {
   form._names = null;
   toast(`Added ${songs(urls.length)}. Their names are filled in from ${urls[0].includes('spotify') ? 'Spotify' : 'the links'} while you're online.`, { kind: 'success', timeout: 4000 });
   fetchTitles(p);
+}
+
+const isSpotifyTrack = (t) => /open\.spotify\.com\/track\//.test(t.url || '');
+function namesNote(p) {
+  const noName = p.tracks.some((t) => t.needsTitle && /^Song \d+$/.test(t.title));
+  const noArtist = p.tracks.filter((t) => isSpotifyTrack(t) && !t.artist).length;
+  if (!noName && !noArtist) return '';
+  return `<p class="muted small names-note">${noName ? 'Some songs are still missing their names.' : `${songs(noArtist)} without an artist.`}
+    ${noArtist ? `<button class="btn btn-sm" data-a="spArtists">${icon('music')} Get ${noName ? 'names and artists' : 'artists'} from Spotify</button>` : ''}
+    ${noName ? '<button class="link-btn" data-a="retryNames">Look them up again</button>' : ''}
+    <span>or tap ${icon('edit')} on a song to type it in.</span></p>`;
+}
+
+/* ---------------- Spotify sign-in (the user's own developer app) for artists and whole playlists ---------------- */
+export async function runSpotify(job) {
+  if (job.error) { toast(job.error, { kind: 'error', timeout: 6000 }); return; }
+  const p = byId('playlists', job.pl);
+  if (!p) return;
+  if (!spotifyClientId()) return spotifySetup(job);
+  if (!spotifyConnected()) return spotifyConnect(job).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
+  const t = toast(job.do === 'import' ? 'Bringing in the playlist’s songs from Spotify…' : 'Asking Spotify for the artists…', { timeout: 20000 });
+  try {
+    if (job.do === 'import') {
+      const n = await importPlaylist(p.id, p.embedUrl);
+      player.playlistChanged(p.id);
+      toast(n ? `Added ${songs(n)} from Spotify, with titles and artists.` : 'Every song of that playlist is already here.', { kind: 'success', timeout: 4000 });
+    } else {
+      const n = await fillArtists(p.id);
+      toast(n ? `Filled in ${songs(n)}.` : 'Spotify had nothing to add.', { kind: 'success', timeout: 3500 });
+    }
+  } catch (e) {
+    if (e.needsLogin) return spotifyConnect(job).catch((er) => toast(er.message, { kind: 'error' }));
+    toast(`${e.message}${/403|not registered|premium/i.test(e.message) ? ' (check that your Spotify account is added under User Management in your Spotify app)' : ''}`, { kind: 'error', timeout: 8000 });
+  } finally { t?.close?.(); document.querySelectorAll('.toast').forEach((x) => { if (/Bringing in|Asking Spotify/.test(x.textContent)) x.remove(); }); }
+}
+
+function spotifySetup(job) {
+  const uri = redirectUri();
+  modal({
+    title: 'Connect Spotify',
+    subtitle: 'A one-time setup, like the Google Client ID. Spotify only gives artists to apps you sign in to.',
+    body: `<ol class="sp-steps">
+      <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and log in with your Spotify account.</li>
+      <li>Click <b>Create app</b>. Name and description can be anything (e.g. “nurel’s nook”).</li>
+      <li>In <b>Redirect URIs</b> add exactly this, then click Add:<div class="sp-uri"><code>${esc(uri)}</code><button type="button" class="btn btn-sm" data-copy="${esc(uri)}">Copy</button></div></li>
+      <li>Under “Which API/SDKs are you planning to use?” tick <b>Web API</b>, agree to the terms and <b>Save</b>.</li>
+      <li>Copy the <b>Client ID</b> from the app’s page and paste it here (you don’t need the secret).</li>
+    </ol>
+    <label class="field"><span>Spotify Client ID</span><input class="input" name="cid" value="${esc(spotifyClientId())}" placeholder="32 letters and numbers" autofocus></label>
+    ${location.protocol === 'file:' ? '<p class="muted small">Spotify sign-in works in the web version only, not in the desktop file.</p>' : ''}`,
+    onOpen: (m) => m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (b) navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; });
+    }),
+    actions: [
+      { label: 'Cancel' },
+      { label: 'Save and sign in', kind: 'primary', onClick: (m) => {
+        const id = formData(m).cid.trim();
+        if (!/^[0-9a-f]{32}$/i.test(id)) { toast('That doesn’t look like a Client ID (32 letters and numbers).', { kind: 'error' }); return false; }
+        setSpotifyClientId(id);
+        spotifyDisconnect();
+        setTimeout(() => runSpotify(job), 50);
+      } },
+    ],
+  });
 }
 
 /* The Spotify app copies songs as links, and sometimes also as named links (HTML).
