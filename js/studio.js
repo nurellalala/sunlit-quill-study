@@ -1,6 +1,6 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor, forgetBook } from './store.js';
-import { TOOLBAR, chapterHtml, sanitize, htmlToText, textToHtml, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
+import { TOOLBAR, chapterHtml, sanitize, htmlToText, textToHtml, runCommand, paintToolbar, onPaste, applySize, smartDashes } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate, meter } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
@@ -578,6 +578,7 @@ function onInput(e) {
     if (f === 'coverColor') root.querySelectorAll('.cover, .book-item.on .mini-cover').forEach((x) => x.style.setProperty('--c', v));
     return;
   }
+  if (e.target.matches?.('[data-syn], .manuscript')) smartDashes(e);
   if (e.target.matches?.('[data-syn]')) return saveSynopsis(e.target);
   if (e.target.dataset.ch === 'html') return saveManuscript(e.target);
   const ch = b.chapters.find((c) => c.id === ui.chapterId);

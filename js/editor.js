@@ -73,6 +73,8 @@ export const TOOLBAR = `
     ${B('insertUnorderedList', 'Bullet list', I('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'))}
     ${B('insertOrderedList', 'Numbered list', I('<path d="M10 6h10M10 12h10M10 18h10M4 5h1v4M4 9h2M4 14.5c0-1 2-1 2 0 0 1-2 1.5-2 2.5h2"/>'))}
     ${B('sceneBreak', 'Scene break (✦ ✦ ✦)', '<span class="tb-txt">✦</span>')}
+    ${B('emDash', 'Em dash — (or type two hyphens --)', '<span class="tb-txt">—</span>')}
+    ${B('enDash', 'En dash – (or type a hyphen with a space on each side)', '<span class="tb-txt">–</span>')}
   </div>
   <div class="tb-group">
     ${B('justifyLeft', 'Align left', I('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'))}
@@ -168,6 +170,8 @@ export function runCommand(page, cmd) {
       document.execCommand('formatBlock', false, tag);
       break;
     }
+    case 'emDash': document.execCommand('insertText', false, '—'); break;
+    case 'enDash': document.execCommand('insertText', false, '–'); break;
     case 'sceneBreak':
       document.execCommand('insertHTML', false, '<p style="text-align:center">✦ ✦ ✦</p><p><br></p>');
       break;
@@ -227,4 +231,23 @@ export function onPaste(e) {
     clean = t.innerHTML;
   }
   document.execCommand('insertHTML', false, clean);
+}
+
+
+/** Dashes as you type: "--" becomes an em dash (—), and " - " (a hyphen with a space on each side) becomes
+ *  an en dash (–). Done through the editor's own typing, so Ctrl+Z gives the hyphens back. */
+export function smartDashes(e) {
+  if (e.inputType !== 'insertText' || (e.data !== '-' && e.data !== ' ')) return false;
+  const sel = getSelection();
+  if (!sel.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== 3) return false;
+  const node = sel.anchorNode, at = sel.anchorOffset, before = node.data.slice(0, at);
+  let from = -1, put = '';
+  if (e.data === '-' && before.endsWith('--') && !before.endsWith('---')) { from = at - 2; put = '—'; }
+  else if (e.data === ' ' && /(^|\S)\s-\s$/.test(before)) { from = at - 2; put = '–' + before.slice(-1); } // the editor may store that space as a no-break space
+  if (from < 0) return false;
+  const r = document.createRange();
+  r.setStart(node, from); r.setEnd(node, at);
+  sel.removeAllRanges(); sel.addRange(r);
+  document.execCommand('insertText', false, put);
+  return true;
 }
