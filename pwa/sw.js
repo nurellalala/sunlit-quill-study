@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return; // Google, Spotify… go straight to the network
   if (req.mode === 'navigate') {
     // the page itself: newest when online, saved copy when offline
-    e.respondWith(fetch(req).then((res) => {
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => { // always ask the server for the newest page (GitHub Pages lets browsers keep it 10 min)
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put('./', copy));
       return res;
