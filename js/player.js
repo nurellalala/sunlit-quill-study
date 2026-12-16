@@ -64,15 +64,15 @@ export async function restoreNow() {
       st.startedBy = saved.startedBy || 'user';
       const track = p.tracks.find((t) => t.id === cur);
       if (track.hasAudio || isAudioUrl(track.url)) {
-        seekTo = saved.time || 0;
+        seekTo = 0; // reopening the app: the same song, from its first second
         await loadCurrent(false);
       } else {
         const emb = toEmbed(track.url);
         if (!emb) return;
-        st.embed = { ...emb, url: track.url, title: track.title, plId: p.id, autoplay: false, startAt: saved.time || 0, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) };
+        st.embed = { ...emb, url: track.url, title: track.title, plId: p.id, autoplay: false, startAt: 0, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) };
       }
     } else if (saved.embed) {
-      Object.assign(st, { plId: saved.plId, order: [], pos: 0, embed: { ...saved.embed, autoplay: false, startAt: saved.time || 0, n: Date.now() } });
+      Object.assign(st, { plId: saved.plId, order: [], pos: 0, embed: { ...saved.embed, autoplay: false, startAt: 0, n: Date.now() } });
     }
     st.playing = false;
   } finally {
