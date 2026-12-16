@@ -949,3 +949,12 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .manuscript.pg-center :is(p, div, li, blockquote):not([style*="text-align"]) { text-align: center; }
 .manuscript.pg-right :is(p, div, li, blockquote):not([style*="text-align"]) { text-align: right; }
 .manuscript.pg-center.pg-indent :is(p, div), .manuscript.pg-right.pg-indent :is(p, div) { text-indent: 0; }
+/* freeze pane: on wide screens the whole writing column (title, toolbar, page) stays put while the
+   chapter list scrolls; the toolbar sits above the page instead of floating over the words */
+@media (min-width: 761px) {
+  .ms-editor { position: sticky; top: 0; z-index: 3; }
+  .ms-editor > .ms-toolbar { position: relative; top: auto; }
+}
+/* a second "New chapter" at the bottom of a long chapter list, so you needn't scroll back up */
+.toc-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.toc-foot p { margin: 0; }

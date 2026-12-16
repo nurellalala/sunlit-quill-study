@@ -85,10 +85,13 @@ const isActive = () => current().view === 'studio';
    music bar), so the page scrolls on its own and the toolbar never slides away. */
 function fitPage() {
   const m = root.querySelector('.manuscript');
-  const views = root.closest('#views') || document.getElementById('views');
-  if (!m || !views || innerWidth <= 760) { if (m) m.style.height = ''; return; }
-  const top = m.getBoundingClientRect().top - views.getBoundingClientRect().top + views.scrollTop;
-  m.style.height = `${Math.max(380, views.clientHeight - top - 64)}px`;
+  // the studio panel itself is what scrolls; measure from its top as if unscrolled (the column is pinned)
+  if (!m || innerWidth <= 760) { if (m) m.style.height = ''; return; }
+  const ed = m.closest('.ms-editor');
+  const prev = ed.style.position; ed.style.position = 'static';
+  const top = m.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+  ed.style.position = prev;
+  m.style.height = `${Math.max(380, root.clientHeight - top - 64)}px`;
 }
 addEventListener('resize', () => { if (root && isActive()) fitPage(); });
 // the Page style panel closes when you click back into the writing (or anywhere else) or press Esc
@@ -258,7 +261,8 @@ function manuscript(b) {
         <button class="toc-item" data-a="chapter" data-id="${c.id}"><span>${esc(c.title || 'Untitled')}</span><small>${fmtNum(wordCount(c.text))}</small></button>
         <span class="toc-tools"><button class="icon-btn xs" data-a="chUp" data-id="${c.id}" ${i ? '' : 'disabled'} aria-label="Move up">${icon('up')}</button>
         <button class="icon-btn xs" data-a="chDown" data-id="${c.id}" ${i < b.chapters.length - 1 ? '' : 'disabled'} aria-label="Move down">${icon('down')}</button></span></li>`).join('')}</ol>
-      <p class="muted small">Total: <strong data-live="words">${fmtNum(bookWords(b))}</strong> words</p>
+      <div class="toc-foot"><p class="muted small">Total: <strong data-live="words">${fmtNum(bookWords(b))}</strong> words</p>
+        ${b.chapters.length > 3 ? `<button class="btn btn-sm" data-a="addChapter" title="Add a chapter at the end">${icon('plus')} New chapter</button>` : ''}</div>
     </div>
     ${ch ? `<div class="ms-editor">
       <div class="row between"><input class="input chapter-title" data-ch="title" value="${esc(ch.title)}" aria-label="Chapter title">
