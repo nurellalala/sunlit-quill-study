@@ -8,6 +8,7 @@ import { initHud, actions, setPov, drawerOpen, closeDrawer } from './hud.js';
 import { initScratchpad, toggleScratchpad } from './scratchpad.js';
 import { initTimer, toggle as toggleTimer } from './timer.js';
 import { initReminders } from './reminders.js';
+import { initAutoBackup } from './google.js';
 import { mountStudio, render as renderStudio } from './studio.js';
 import { mountMusic, render as renderMusic } from './music.js';
 import { initNowPlaying } from './nowplaying.js';
@@ -48,6 +49,7 @@ mountVault($('#view-vault'));
 initTimer();
 initNowPlaying();
 initReminders();
+initAutoBackup();
 
 const renderers = { studio: renderStudio, music: renderMusic, courses: renderCourses, calendar: renderCalendar, vault: renderVault };
 

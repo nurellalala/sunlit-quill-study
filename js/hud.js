@@ -1,7 +1,7 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
 import { pickAndImport } from './ics.js';
-import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile } from './google.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile, setAutoBackup, backupIfDue } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
@@ -352,6 +352,8 @@ async function openSettings() {
         <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
         <label class="field"><span>Your Google OAuth Client ID</span><input class="input sm" data-s="gClient" value="${esc(s.settings.google?.clientId || '')}" placeholder="1234…apps.googleusercontent.com" spellcheck="false"></label>
         <div class="g-rows" aria-live="polite"></div>
+        <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
+        <p class="muted small">While the app is open, today’s backup goes to your connected Drive account. Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Back up now</em> button.</p>
         <details class="small muted"><summary>How to get a Client ID (5 minutes, free)</summary>
           <ol class="g-steps">
             <li>Open <strong>console.cloud.google.com</strong> and create a project (any name).</li>
@@ -427,6 +429,7 @@ async function openSettings() {
           const who = await gConnect(kind, { chooseAccount: k === 'gSwitch' });
           toast(`${kind === 'calendar' ? 'Calendar' : 'Drive'} is connected${who ? ` to ${who}` : ''}.`, { kind: 'success' });
           if (kind === 'calendar') await gSync();
+          else await backupIfDue();
         });
         if (k === 'gOff') { gDisconnect(kind); paintGoogle(); }
         if (k === 'gSync') gRun(btn, gSync);
@@ -446,6 +449,7 @@ async function openSettings() {
         if (k === 'amb') { update((st) => (st.settings.ambience = e.target.checked)); audio.setAmbience(e.target.checked); }
         if (k === 'chime') update((st) => (st.settings.chime = e.target.checked));
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
+        if (k === 'autoBackup') setAutoBackup(e.target.checked);
         if (k === 'gClient') update((st) => { st.settings.google = { ...(st.settings.google || {}), clientId: e.target.value.trim() }; });
         if (k === 'autoTheme') {
           update((st) => (st.settings.autoTheme = e.target.checked));

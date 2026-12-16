@@ -186,7 +186,7 @@ async function findBackup() {
   return (await api('drive', `${DRIVE}?${q}`)).files?.[0] || null;
 }
 
-export async function backupToDrive() {
+export async function backupToDrive({ quiet = false } = {}) {
   const payload = JSON.stringify(await buildBackup());
   const existing = await findBackup();
   const meta = existing ? {} : { name: BACKUP_NAME, parents: ['appDataFolder'] };
@@ -196,6 +196,7 @@ export async function backupToDrive() {
   const url = existing ? `${UPLOAD}/${existing.id}?uploadType=multipart` : `${UPLOAD}?uploadType=multipart`;
   await api('drive', url, { method: existing ? 'PATCH' : 'POST', body: form });
   setCfg({ lastBackup: Date.now() });
+  if (quiet) { toast(`Today’s backup is saved in the Google Drive of ${accountOf('drive') || 'your account'}.`, { title: 'Daily Drive backup', kind: 'success', timeout: 4000 }); return; }
   toast(`Backed up to the Google Drive of ${accountOf('drive') || 'your account'} (${(payload.length / 1048576).toFixed(1)} MB).`, { title: 'Drive backup', kind: 'success' });
 }
 
@@ -233,3 +234,52 @@ export function icsFile() {
   return new Blob([lines.join('\r\n')], { type: 'text/calendar' });
 }
 
+
+/* ---------------- Daily automatic backup ----------------
+ * Once a day, while the app is open, the backup is saved to the Drive account you connected.
+ * Google's sign-in lasts an hour and can only be renewed by a click, so when it has run out the app
+ * asks once with a "Back up now" button (one click, usually no account picker) instead.
+ */
+const dayKey = (t = Date.now()) => ymd(new Date(t));
+export const autoBackupOn = () => cfg().autoBackup !== false;
+export const setAutoBackup = (on) => setCfg({ autoBackup: !!on });
+
+/** Due when Drive has been set up, it's switched on, and nothing was saved today. */
+export function backupDue() {
+  const g = cfg();
+  return location.protocol !== 'file:' && autoBackupOn() && !!clientId() && !!g.driveEmail && dayKey(g.lastBackup || 0) !== dayKey();
+}
+
+let asking = false, running = false;
+async function autoBackup() {
+  if (running || !backupDue() || !navigator.onLine) return;
+  if (isConnected('drive')) {
+    running = true;
+    try { await backupToDrive({ quiet: true }); } catch (e) { console.warn('Daily backup failed, will try again later', e); }
+    finally { running = false; }
+    return;
+  }
+  if (asking || cfg().backupAsked === dayKey()) return; // ask at most once a day
+  asking = true;
+  setCfg({ backupAsked: dayKey() }, true);
+  toast(`Save today’s backup to the Google Drive of ${accountOf('drive')}?`, {
+    title: 'Daily Drive backup', kind: 'info', timeout: 0,
+    actions: [
+      { label: 'Back up now', onClick: async () => {
+        asking = false;
+        try { await connect('drive'); await backupToDrive({ quiet: true }); }
+        catch (e) { toast(e.message, { title: 'Drive backup', kind: 'error', timeout: 8000 }); }
+      } },
+      { label: 'Not today', onClick: () => { asking = false; } },
+    ],
+  });
+}
+
+/** Start checking: soon after opening, every 30 minutes, and when you come back to the tab. */
+export function initAutoBackup() {
+  setTimeout(autoBackup, 15_000);
+  setInterval(autoBackup, 30 * 60_000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(autoBackup, 3000));
+}
+/** Right after connecting Drive: back up now if today's backup is still missing. */
+export const backupIfDue = () => autoBackup();
