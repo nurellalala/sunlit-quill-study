@@ -178,7 +178,7 @@ function shelfView(s) {
       <button class="btn btn-primary" data-a="newBook">${icon('plus')} New book</button>
     </div>
     <div class="bookcase">
-      ${rows.map((r, i) => `<div class="shelf-row">${r.map(spine).join('')}${i === rows.length - 1 ? `<button class="spine add" data-a="newBook" aria-label="Start a new book">${icon('plus')}<span class="sp-title">New book</span></button>` : ''}<span class="bookend"></span><span class="post l" aria-hidden="true"></span><span class="post r" aria-hidden="true"></span></div>`).join('')}
+      ${rows.map((r, i) => `<div class="shelf-row">${r.map(spine).join('')}${i === rows.length - 1 ? `<button class="spine add" data-a="newBook" aria-label="Start a new book">${icon('plus')}<span class="sp-title">New book</span></button>` : ''}<span class="bookend" aria-hidden="true"></span></div>`).join('')}
     </div>`;
 }
 
