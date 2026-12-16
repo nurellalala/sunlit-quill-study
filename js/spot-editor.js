@@ -33,10 +33,19 @@ export async function openSpotEditor() {
     wide: true,
     className: 'spot-modal',
     body: `
+      <div class="spot-zoom" role="group" aria-label="Zoom">
+        <button type="button" class="btn btn-sm" data-z="out" aria-label="Zoom out" title="Zoom out">−</button>
+        <span class="z-val" aria-live="polite">100%</span>
+        <button type="button" class="btn btn-sm" data-z="in" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button" class="btn btn-sm" data-z="fit" title="See the whole picture">Fit</button>
+        <small class="muted">Ctrl + scroll (or pinch) to zoom · drag an empty part of the picture to move around</small>
+      </div>
+      <div class="spot-view">
       <div class="spot-fig" style="aspect-ratio:${sp.iw} / ${sp.ih}">
         <img src="${url}" alt="Your desk picture" draggable="false">
         <svg class="spot-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polygon class="spot-poly"/></svg>
         <div class="spot-layer"></div>
+      </div>
       </div>
       <div class="spot-legend">
         <span class="spot-key k-clock">Clock face</span>
@@ -47,6 +56,39 @@ export async function openSpotEditor() {
       </div>`,
     onOpen: (root) => {
       const fig = root.querySelector('.spot-fig');
+      const view = root.querySelector('.spot-view');
+
+      // zoom: the picture grows inside its frame; the point under the cursor (or the middle) stays put
+      let zoom = 1;
+      const setZoom = (z, cx = view.clientWidth / 2, cy = view.clientHeight / 2) => {
+        z = Math.round(clamp(z, 1, 5) * 100) / 100;
+        if (z === zoom) return;
+        const fx = (view.scrollLeft + cx) / fig.offsetWidth, fy = (view.scrollTop + cy) / fig.offsetHeight;
+        zoom = z;
+        fig.style.width = `${z * 100}%`;
+        view.scrollLeft = fx * fig.offsetWidth - cx;
+        view.scrollTop = fy * fig.offsetHeight - cy;
+        root.querySelector('.z-val').textContent = `${Math.round(z * 100)}%`;
+        root.querySelector('[data-z="out"]').disabled = z <= 1;
+        root.querySelector('[data-z="in"]').disabled = z >= 5;
+        view.classList.toggle('zoomed', z > 1);
+      };
+      root.querySelector('[data-z="out"]').disabled = true;
+      root.querySelector('.spot-zoom').addEventListener('click', (e) => {
+        const z = e.target.closest('[data-z]')?.dataset.z;
+        if (z === 'in') setZoom(zoom * 1.5);
+        if (z === 'out') setZoom(zoom / 1.5);
+        if (z === 'fit') setZoom(1);
+      });
+      view.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey && !e.metaKey) return; // a plain scroll moves around; Ctrl + scroll (and trackpad pinch) zooms
+        e.preventDefault();
+        const r = view.getBoundingClientRect();
+        setZoom(zoom * Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+      }, { passive: false });
+      // two fingers on a touch screen: pinch to zoom
+      const touches = new Map();
+      let pinch = null;
       const layer = root.querySelector('.spot-layer');
       const poly = root.querySelector('.spot-poly');
       const ratio = () => sp.iw / sp.ih; // picture width / height
@@ -72,15 +114,40 @@ export async function openSpotEditor() {
       let drag = null;
       layer.addEventListener('pointerdown', (e) => {
         if (e.target.closest('.nap-x')) return;
+        if (e.pointerType === 'touch') {
+          touches.set(e.pointerId, [e.clientX, e.clientY]);
+          if (touches.size === 2) {
+            const [a, b] = [...touches.values()];
+            const r = view.getBoundingClientRect();
+            pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: zoom, cx: (a[0] + b[0]) / 2 - r.left, cy: (a[1] + b[1]) / 2 - r.top };
+            drag = null;
+            return;
+          }
+        }
         const t = e.target.closest('[data-h]');
-        if (!t) return;
+        if (!t) {
+          // an empty part of the picture: drag to move around when zoomed in
+          if (zoom > 1) { drag = { pan: true, x0: e.clientX, y0: e.clientY, sl: view.scrollLeft, st: view.scrollTop }; layer.setPointerCapture(e.pointerId); }
+          return;
+        }
         e.preventDefault();
         const r = fig.getBoundingClientRect();
         drag = { k: t.dataset.k, h: t.dataset.h, r, x0: e.clientX, y0: e.clientY, start: clone(get(t.dataset.k)) };
         layer.setPointerCapture(e.pointerId);
       });
       layer.addEventListener('pointermove', (e) => {
+        if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
+        if (pinch && touches.size === 2) {
+          const [a, b] = [...touches.values()];
+          setZoom(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, pinch.cx, pinch.cy);
+          return;
+        }
         if (!drag) return;
+        if (drag.pan) {
+          view.scrollLeft = drag.sl - (e.clientX - drag.x0);
+          view.scrollTop = drag.st - (e.clientY - drag.y0);
+          return;
+        }
         const dx = (e.clientX - drag.x0) / drag.r.width, dy = (e.clientY - drag.y0) / drag.r.height;
         const s0 = drag.start;
         if (drag.k === 'screen') {
@@ -97,7 +164,7 @@ export async function openSpotEditor() {
         }
         paint();
       });
-      const end = () => { drag = null; };
+      const end = (e) => { drag = null; touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
       layer.addEventListener('pointerup', end);
       layer.addEventListener('pointercancel', end);
 

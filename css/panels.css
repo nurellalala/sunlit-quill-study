@@ -548,7 +548,14 @@ blockquote { margin: 0.2rem 0; padding: 0.3rem 0 0.3rem 0.9rem; border-left: 3px
 .spot-chip.ok { background: rgba(108, 184, 154, 0.25); }
 .spot-chip.miss { background: rgba(217, 119, 143, 0.25); }
 .spot-modal { max-width: min(1100px, 96vw); }
-.spot-fig { position: relative; width: 100%; max-height: 66vh; margin: 0 auto; border-radius: 14px; overflow: hidden; user-select: none; touch-action: none; background: #222; }
+.spot-view { position: relative; max-height: 62vh; overflow: auto; border-radius: 14px; background: #222; overscroll-behavior: contain; }
+.spot-view.zoomed .spot-layer { cursor: grab; }
+.spot-view.zoomed .spot-layer:active { cursor: grabbing; }
+.spot-fig { position: relative; width: 100%; margin: 0; user-select: none; touch-action: none; background: #222; }
+.spot-zoom { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.spot-zoom .btn { min-width: 2.2rem; justify-content: center; font-size: 1rem; }
+.spot-zoom .z-val { min-width: 3.2rem; text-align: center; font: 600 0.85rem var(--f-sans); }
+.spot-zoom small { margin-left: 0.4rem; }
 .spot-fig > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 .spot-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .spot-poly { fill: rgba(120, 200, 255, 0.22); stroke: #6cc4ff; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-dasharray: 8 5; }
