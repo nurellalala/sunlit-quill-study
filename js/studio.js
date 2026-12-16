@@ -31,6 +31,15 @@ export function mountStudio(el) {
   });
   el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript')) onPaste(e); });
   el.addEventListener('pointerdown', charDrag);
+  // the peek card opens on whichever side of the spine has room
+  const sideCard = (e) => {
+    const sp = e.target.closest?.('.spine.art');
+    if (!sp) return;
+    const r = sp.getBoundingClientRect(), box = (sp.closest('.bookcase') || root).getBoundingClientRect();
+    sp.classList.toggle('flip', r.right + 290 > box.right && r.left - 290 > box.left);
+  };
+  el.addEventListener('pointerover', sideCard);
+  el.addEventListener('focusin', sideCard);
   // text size menu: remember the selection before the menu takes focus, then size it
   let sizeRange = null;
   el.addEventListener('pointerdown', (e) => {

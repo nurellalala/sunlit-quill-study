@@ -1041,7 +1041,7 @@ a.wev.gev { text-decoration: none; color: inherit; }
 /* the peek card: cover, title, words and progress, shown when you point at a spine */
 .sp-card { position: absolute; left: calc(100% + 10px); bottom: 10%; width: 270px; display: flex; gap: 0.7rem; padding: 0.7rem; border-radius: 14px; text-align: left; color: var(--ink, #2b1d16);
   background: rgba(253, 248, 240, 0.97); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); opacity: 0; transform: translateX(-6px) scale(0.97); pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 10; }
-.shelf-row .spine:nth-last-child(-n+4):not(:only-child) .sp-card { left: auto; right: calc(100% + 10px); transform: translateX(6px) scale(0.97); }
+.spine.flip .sp-card { left: auto; right: calc(100% + 10px); transform: translateX(6px) scale(0.97); }
 .spine:is(:hover, :focus-visible) .sp-card { opacity: 1; transform: none !important; }
 .sp-cover { width: 66px; height: 96px; flex: none; border-radius: 3px 7px 7px 3px; overflow: hidden; display: grid; place-items: center; background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 18%), var(--c); color: #fbf3e4; font: 700 1.6rem var(--f-display); box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.35); }
 .sp-cover img { width: 100%; height: 100%; object-fit: cover; }
