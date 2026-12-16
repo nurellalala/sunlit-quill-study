@@ -1,7 +1,7 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
 import { pickAndImport } from './ics.js';
-import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, icsFile, setAutoBackup, backupIfDue } from './google.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, clientId as gClientId, icsFile, setAutoBackup, backupIfDue } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
@@ -350,17 +350,18 @@ async function openSettings() {
       <section class="set-sec google-sec">
         <h3>Google Calendar &amp; Drive</h3>
         <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
-        <label class="field"><span>Your Google OAuth Client ID</span><input class="input sm" data-s="gClient" value="${esc(s.settings.google?.clientId || '')}" placeholder="1234…apps.googleusercontent.com" spellcheck="false"></label>
         <div class="g-rows" aria-live="polite"></div>
         <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
         <p class="muted small">While the app is open, today’s backup goes to your connected Drive account. Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Back up now</em> button.</p>
-        <details class="small muted"><summary>How to get a Client ID (5 minutes, free)</summary>
+        <details class="small muted"><summary>Client ID (already set up, nothing to paste)</summary>
+          <label class="field"><span>Google OAuth Client ID</span><input class="input sm" data-s="gClient" value="${esc(gClientId())}" placeholder="1234…apps.googleusercontent.com" spellcheck="false"></label>
+          <p>Only change this to use your own Google Cloud project. Empty the box to go back to the built-in one. To make one:</p>
           <ol class="g-steps">
             <li>Open <strong>console.cloud.google.com</strong> and create a project (any name).</li>
             <li>In <em>APIs &amp; Services → Library</em>, enable <strong>Google Calendar API</strong> and <strong>Google Drive API</strong>.</li>
             <li>In <em>OAuth consent screen</em>, choose <em>External</em>, fill in the app name, and add <em>every</em> Gmail you’ll connect (for Calendar and for Drive) as a <em>test user</em>.</li>
             <li>In <em>Credentials → Create credentials → OAuth client ID</em>, pick <em>Web application</em> and add this page’s address under <em>Authorized JavaScript origins</em>: <code>${esc(location.origin)}</code></li>
-            <li>Copy the Client ID into the box above, then press <em>Connect</em>.</li>
+            <li>Paste the Client ID into the box above, then press <em>Connect</em>.</li>
           </ol></details>
         <div class="row gap"><button class="btn btn-sm btn-ghost" data-s="icsIn">${icon('calendar')} Import from Google Calendar (.ics / .zip)</button><button class="btn btn-sm btn-ghost" data-s="ics">${icon('calendar')} Download dates as .ics</button></div>
         <p class="muted small">No sign-in needed (works in the desktop file too): in Google Calendar open <em>Settings → Import &amp; export → Export</em>, then import the .zip it downloads here. The .ics download goes the other way, into Google, Apple Calendar or Outlook.</p>

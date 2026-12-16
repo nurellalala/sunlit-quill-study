@@ -28,7 +28,10 @@ let gisLoading = null;
 const cfg = () => getState().settings.google || {};
 const setCfg = (patch, silent = false) => update((s) => { s.settings.google = { ...(s.settings.google || {}), ...patch }; }, { silent });
 export const isConnected = (kind) => !!tokens[kind] && tokens[kind].expires > Date.now() + 60_000;
-export const clientId = () => (cfg().clientId || '').trim();
+// nurel's nook's own Client ID, so no browser needs it pasted. Not a secret: Google only accepts it
+// from the origins and test users set in its Google Cloud project. A Client ID in Settings overrides it.
+export const DEFAULT_CLIENT_ID = '357237151584-7nkfij1ck1ibq5e5igh4bg5u3k5m5kdv.apps.googleusercontent.com';
+export const clientId = () => (cfg().clientId || '').trim() || DEFAULT_CLIENT_ID;
 /** The Google account a service was last connected with (shown in Settings). */
 export const accountOf = (kind) => cfg()[`${kind}Email`] || '';
 
