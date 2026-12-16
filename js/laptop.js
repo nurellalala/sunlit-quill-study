@@ -114,7 +114,7 @@ function calendarView(s) {
     <div class="lt-cal">
       <div class="lt-meta"><span class="lt-pill">Today</span></div>
       <p class="lt-title">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      <ul class="lt-list">${classes.map((c) => `<li class="${c.cancelled ? 'lt-cancel' : ''}"><span><i class="lt-dot" style="--pill:${esc(classColor(c))}"></i>${fmtTime(c.start)} · ${esc(classLabel(c))}${c.cancelled ? ' <small>cancelled</small>' : c.online ? ' <small>online</small>' : c.room ? ` <small>${esc(c.room)}</small>` : ''}</span></li>`).join('')}${todays.map((e) => `<li><span>${e.time ? fmtTimeRange(e.time, e.endTime) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || (classes.length ? '' : '<li class="lt-empty">Nothing scheduled today</li>')}</ul>
+      <ul class="lt-list">${classes.map((c) => `<li class="${c.cancelled ? 'lt-cancel' : ''}"><span><i class="lt-dot" style="--pill:${esc(classColor(c))}"></i>${fmtTime(c.start)} · ${esc(classLabel(c))}${c.cancelled ? ' <small>cancelled</small>' : c.replacement ? ` <small>replacement${c.online ? ' · online' : c.room ? ` · ${esc(c.room)}` : ''}</small>` : c.online ? ' <small>online</small>' : c.room ? ` <small>${esc(c.room)}</small>` : ''}</span></li>`).join('')}${todays.map((e) => `<li><span>${e.time ? fmtTimeRange(e.time, e.endTime) + ' · ' : ''}${esc(e.title)}</span></li>`).join('') || (classes.length ? '' : '<li class="lt-empty">Nothing scheduled today</li>')}</ul>
       <div class="lt-sub">Important dates</div>
       <ul class="lt-list">${upcoming.map((e) => {
         const cd = countdown(e.date);

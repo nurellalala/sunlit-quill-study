@@ -184,7 +184,7 @@ function dashHtml() {
     const st = mins(cl.start), en = mins(cl.end);
     const state = cl.cancelled ? 'past cancelled' : nowMin >= en ? 'past' : nowMin >= st ? 'now' : 'later';
     const tag = cl.cancelled ? '<b class="pd-tag">cancelled</b>' : state === 'now' ? '<b class="pd-tag now">now</b>' : state === 'later' && st - nowMin <= 180 ? `<b class="pd-tag">${inMin(st - nowMin)}</b>` : '';
-    return `<li class="${state}"><i class="pd-dot" style="background:${esc(classColor(cl))}"></i><span class="pd-main"><strong>${esc(classLabel(cl))}</strong><small>${fmtTimeRange(cl.start, cl.end)}${cl.kind ? ` · ${esc(cl.kind)}` : ''}${cl.online ? ` · ${cl.link ? `<a href="${esc(cl.link)}" target="_blank" rel="noopener">online</a>` : 'online'}` : cl.room ? ` · ${esc(cl.room)}` : ''}</small></span>${tag}</li>`;
+    return `<li class="${state}"><i class="pd-dot" style="background:${esc(classColor(cl))}"></i><span class="pd-main"><strong>${esc(classLabel(cl))}</strong><small>${fmtTimeRange(cl.start, cl.end)}${cl.replacement ? ' · replacement' : cl.kind ? ` · ${esc(cl.kind)}` : ''}${cl.online ? ` · ${cl.link ? `<a href="${esc(cl.link)}" target="_blank" rel="noopener">online</a>` : 'online'}` : cl.room ? ` · ${esc(cl.room)}` : ''}</small></span>${tag}</li>`;
   }).join('')}</ul>` : '<p class="pd-empty">No classes today.</p>'}</div>`;
   // tasks due soon (and overdue): tick them off right here
   const soon = ymd(addDays(parseYmd(today), 3));

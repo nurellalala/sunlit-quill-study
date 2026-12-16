@@ -37,12 +37,24 @@ export function classStatus(cl, date) {
   const online = ch ? ch.status === 'online' || (cl.online && ch.status !== 'inperson' && ch.status !== 'cancelled') : !!cl.online;
   return { cancelled: ch?.status === 'cancelled', online, link: ch?.link || cl.link || '', note: ch?.note || '', changed: !!ch };
 }
-/** The classes on a date, with how each runs that day, earliest first. */
+/** Replacement classes held on a date (set on a cancelled class: changes[day].replacement). */
+export function replacementsOn(date) {
+  const out = [];
+  for (const cl of getState().classes) {
+    for (const [orig, ch] of Object.entries(cl.changes || {})) {
+      const r = ch.status === 'cancelled' && ch.replacement;
+      if (r?.date === date) out.push({ ...cl, start: r.start, end: r.end, room: r.room || '', online: !!r.online, link: r.link || cl.link || '', note: ch.note || '', cancelled: false, changed: true, replacement: true, origDate: orig, date });
+    }
+  }
+  return out;
+}
+/** The classes on a date (replacement classes included), with how each runs that day, earliest first. */
 export function classesOnDate(date) {
-  return classesOn(parseYmd(date).getDay()).filter((cl) => inTerm(cl, date)).map((cl) => ({ ...cl, ...classStatus(cl, date), date }));
+  return classesOn(parseYmd(date).getDay()).filter((cl) => inTerm(cl, date)).map((cl) => ({ ...cl, ...classStatus(cl, date), date }))
+    .concat(replacementsOn(date)).sort((a, b) => mins(a.start) - mins(b.start));
 }
 /** A short tag for lists: "cancelled" / "online". */
-export const statusTag = (c) => (c.cancelled ? '<b class="cl-tag cancel">cancelled</b>' : c.online ? `<b class="cl-tag online">online</b>` : '');
+export const statusTag = (c) => (c.cancelled ? '<b class="cl-tag cancel">cancelled</b>' : c.replacement ? '<b class="cl-tag">replacement</b>' : c.online ? `<b class="cl-tag online">online</b>` : '');
 
 let weekOff = 0; // the timetable's week: 0 = this week
 export const setWeek = (n) => { weekOff = n ? weekOff + n : 0; };
@@ -56,8 +68,10 @@ export function schedulePage() {
   const monday = addDays(now, -((now.getDay() + 6) % 7) + weekOff * 7);
   const dateFor = (d) => ymd(addDays(monday, ORDER.indexOf(d)));
   const used = new Set(s.classes.map((c) => c.day));
+  const reps = ORDER.flatMap((d) => replacementsOn(dateFor(d)));
+  reps.forEach((r) => used.add(parseYmd(r.date).getDay()));
   const days = ORDER.filter((d) => d >= 1 && d <= 5 || used.has(d)); // weekends only when they have classes
-  const starts = s.classes.map((c) => mins(c.start)), ends = s.classes.map((c) => mins(c.end));
+  const starts = [...s.classes, ...reps].map((c) => mins(c.start)), ends = [...s.classes, ...reps].map((c) => mins(c.end));
   const from = Math.min(8 * 60, ...starts.map((m) => Math.floor(m / 60) * 60));
   const to = Math.max(17 * 60, ...ends.map((m) => Math.ceil(m / 60) * 60));
   const hours = [];
@@ -67,9 +81,9 @@ export function schedulePage() {
   const next = todays.find((c) => mins(c.end) > nowMin);
   const weekLabel = weekOff === 0 ? 'This week' : weekOff === 1 ? 'Next week' : weekOff === -1 ? 'Last week' : `Week of ${fmtDate(ymd(monday), { day: 'numeric', month: 'short' })}`;
 
-  const block = (cl) => `<button class="tt-class ${cl.date === todayYmd && !cl.cancelled && mins(cl.start) <= nowMin && mins(cl.end) > nowMin ? 'now' : ''} ${cl.cancelled ? 'cancelled' : ''} ${cl.online ? 'online' : ''}" style="--c:${esc(classColor(cl))};top:${pct(mins(cl.start))}%;height:${pct(mins(cl.end)) - pct(mins(cl.start))}%"
-      data-a="editClass" data-id="${cl.id}" data-date="${cl.date}" title="${esc(classLabel(cl))}, ${fmtTime(cl.start)} to ${fmtTime(cl.end)}${cl.cancelled ? ' (cancelled)' : cl.online ? ' (online)' : ''}${cl.note ? ` · ${esc(cl.note)}` : ''}">
-      <strong>${esc(classLabel(cl))}</strong><small>${fmtTime(cl.start)}–${fmtTime(cl.end)}</small>${cl.cancelled ? '<small class="tt-st">Cancelled</small>' : cl.online ? '<small class="tt-st">Online</small>' : cl.kind || cl.room ? `<small>${esc([cl.kind, cl.room].filter(Boolean).join(' · '))}</small>` : ''}</button>`;
+  const block = (cl) => `<button class="tt-class ${cl.date === todayYmd && !cl.cancelled && mins(cl.start) <= nowMin && mins(cl.end) > nowMin ? 'now' : ''} ${cl.cancelled ? 'cancelled' : ''} ${cl.online ? 'online' : ''} ${cl.replacement ? 'replacement' : ''}" style="--c:${esc(classColor(cl))};top:${pct(mins(cl.start))}%;height:${pct(mins(cl.end)) - pct(mins(cl.start))}%"
+      data-a="editClass" data-id="${cl.id}" data-date="${cl.origDate || cl.date}" title="${esc(classLabel(cl))}, ${fmtTime(cl.start)} to ${fmtTime(cl.end)}${cl.cancelled ? ' (cancelled)' : cl.online ? ' (online)' : ''}${cl.note ? ` · ${esc(cl.note)}` : ''}">
+      <strong>${esc(classLabel(cl))}</strong><small>${fmtTime(cl.start)}–${fmtTime(cl.end)}</small>${cl.cancelled ? `<small class="tt-st">Cancelled${cl.changes?.[cl.date]?.replacement ? ` → ${esc(fmtDate(cl.changes[cl.date].replacement.date, { weekday: 'short', day: 'numeric', month: 'short' }))}` : ''}</small>` : cl.replacement ? `<small class="tt-st">Replacement${cl.online ? ' · online' : cl.room ? ` · ${esc(cl.room)}` : ''}</small>` : cl.online ? '<small class="tt-st">Online</small>' : cl.kind || cl.room ? `<small>${esc([cl.kind, cl.room].filter(Boolean).join(' · '))}</small>` : ''}</button>`;
 
   return `
     <section class="course-hero card-parchment tt-hero">
@@ -109,14 +123,26 @@ export function classModal(cl, preset = {}, date = '') {
   if (!isNew && !date) { let d = new Date(); while (d.getDay() !== cl.day) d = addDays(d, 1); date = ymd(d); }
   const ch = (!isNew && cl.changes?.[date]) || {};
   const occ = ch.status || 'usual';
+  const rep = ch.replacement || null;
   const upcoming = Object.entries(cl.changes || {}).filter(([d]) => d >= todayStr() && d !== date).sort(([a], [b]) => a.localeCompare(b));
   const occLabel = { cancelled: 'Cancelled', online: 'Online', inperson: 'In person' };
   const dayBox = isNew ? '' : `
     <fieldset class="occ span2"><legend>On ${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))} only</legend>
       <div class="seg occ-seg">${[['usual', 'As usual'], ['cancelled', 'Cancelled'], [cl.online ? 'inperson' : 'online', cl.online ? 'In person' : 'Online']].map(([v, l]) => `<label class="${occ === v ? 'on' : ''}"><input type="radio" name="occ" value="${v}" ${occ === v ? 'checked' : ''}>${l}</label>`).join('')}</div>
+      <div class="occ-rep" ${occ === 'cancelled' ? '' : 'hidden'}>
+        <label class="switch"><input type="checkbox" name="rep" ${rep ? 'checked' : ''}><span></span> Replacement class</label>
+        <div class="form-grid occ-rep-f" ${rep ? '' : 'hidden'}>
+          <label class="field span2"><span>Date</span><input class="input" type="date" name="repDate" value="${esc(rep?.date || '')}"></label>
+          <label class="field"><span>Starts</span><input class="input" type="time" name="repStart" value="${esc(rep?.start || cl.start)}"></label>
+          <label class="field"><span>Ends</span><input class="input" type="time" name="repEnd" value="${esc(rep?.end || cl.end)}"></label>
+          <label class="field"><span>Room</span><input class="input" name="repRoom" value="${esc(rep?.room ?? cl.room ?? '')}"></label>
+          <label class="switch"><input type="checkbox" name="repOnline" ${rep?.online ? 'checked' : ''}><span></span> Online</label>
+          <label class="field span2 rep-link" ${rep?.online ? '' : 'hidden'}><span>Meeting link</span><input class="input" name="repLink" value="${esc(rep?.link || '')}" placeholder="${esc(cl.link || 'https://meet.google.com/…')}"></label>
+        </div>
+      </div>
       <label class="field occ-link" ${occ === 'online' ? '' : 'hidden'}><span>Meeting link for that day</span><input class="input" name="occLink" value="${esc(ch.link || '')}" placeholder="${esc(cl.link || 'https://meet.google.com/…')}"></label>
       <label class="field"><span>Note (optional)</span><input class="input" name="occNote" value="${esc(ch.note || '')}" placeholder="e.g. lecturer away, replacement on Friday"></label>
-      ${upcoming.length ? `<p class="small muted occ-list">Other changes: ${upcoming.map(([d, c]) => `<span class="chip">${esc(fmtDate(d, { day: 'numeric', month: 'short' }))} · ${occLabel[c.status] || c.status} <button type="button" class="occ-rm" data-rm="${d}" aria-label="Undo">×</button></span>`).join(' ')}</p>` : ''}
+      ${upcoming.length ? `<p class="small muted occ-list">Other changes: ${upcoming.map(([d, c]) => `<span class="chip">${esc(fmtDate(d, { day: 'numeric', month: 'short' }))} · ${occLabel[c.status] || c.status}${c.replacement ? ` → ${esc(fmtDate(c.replacement.date, { day: 'numeric', month: 'short' }))}` : ''} <button type="button" class="occ-rm" data-rm="${d}" aria-label="Undo">×</button></span>`).join(' ')}</p>` : ''}
     </fieldset>`;
   modal({
     title: isNew ? 'Add a class' : 'Edit class',
@@ -140,7 +166,9 @@ export function classModal(cl, preset = {}, date = '') {
         if (e.target.name === 'occ') {
           r.querySelectorAll('.occ-seg label').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
           r.querySelector('.occ-link').hidden = e.target.value !== 'online';
-        } else if (e.target.name === 'online') r.querySelector('.cl-link').hidden = !e.target.checked;
+          r.querySelector('.occ-rep').hidden = e.target.value !== 'cancelled';
+        } else if (e.target.name === 'rep') r.querySelector('.occ-rep-f').hidden = !e.target.checked;
+        else if (e.target.name === 'repOnline') r.querySelector('.rep-link').hidden = !e.target.checked; else if (e.target.name === 'online') r.querySelector('.cl-link').hidden = !e.target.checked;
         else if (e.target.type === 'radio') r.querySelectorAll('.check-chip').forEach((c) => c.classList.toggle('on', c.querySelector('input').checked));
         else if (e.target.type === 'checkbox') e.target.closest('.check-chip')?.classList.toggle('on', e.target.checked);
       });
@@ -165,7 +193,15 @@ export function classModal(cl, preset = {}, date = '') {
           r._removed.forEach((x) => delete changes[x]);
           const v = r.querySelector('input[name=occ]:checked')?.value || 'usual';
           if (v === 'usual' && !d.occNote.trim()) delete changes[date];
-          else changes[date] = { status: v === 'usual' ? 'note' : v, ...(v === 'online' && d.occLink.trim() ? { link: d.occLink.trim() } : {}), ...(d.occNote.trim() ? { note: d.occNote.trim() } : {}) };
+          else {
+            let replacement = null;
+            if (v === 'cancelled' && d.rep) {
+              if (!d.repDate) { toast('Pick the replacement class’s date.', { kind: 'error' }); return false; }
+              if (mins(d.repEnd) <= mins(d.repStart)) { toast('The replacement class must end after it starts.', { kind: 'error' }); return false; }
+              replacement = { date: d.repDate, start: d.repStart, end: d.repEnd, room: d.repRoom.trim(), online: !!d.repOnline, link: d.repOnline ? d.repLink.trim() : '' };
+            }
+            changes[date] = { status: v === 'usual' ? 'note' : v, ...(v === 'online' && d.occLink.trim() ? { link: d.occLink.trim() } : {}), ...(d.occNote.trim() ? { note: d.occNote.trim() } : {}), ...(replacement ? { replacement } : {}) };
+          }
           if (day !== cl.day) for (const k of Object.keys(changes)) delete changes[k]; // a different weekday: the old dates no longer apply
           update((st) => { const i = st.classes.findIndex((x) => x.id === cl.id); if (i >= 0) st.classes[i] = { ...cl, ...base, day, changes }; });
         }

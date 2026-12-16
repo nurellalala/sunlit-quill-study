@@ -875,3 +875,6 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .occ-rm { border: 0; background: none; cursor: pointer; font-size: 1rem; line-height: 1; color: inherit; padding: 0 0.1rem; }
 .lt-cancel span { text-decoration: line-through; opacity: 0.6; }
 .pd-list li.cancelled .pd-main strong { text-decoration: line-through; }
+.tt-class.replacement { border-left-style: double; border-left-width: 5px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
+.occ-rep { display: grid; gap: 0.5rem; }
+.occ-rep-f { padding: 0.5rem 0 0; }

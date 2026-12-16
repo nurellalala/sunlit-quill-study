@@ -214,12 +214,12 @@ function wanted() {
     const day = ymd(first);
     if (day > sem.end) continue;
     const label = `${c.code || c.name}${cl.kind ? ` ${cl.kind}` : ''}${cl.title ? ` · ${cl.title}` : ''}`;
-    const one = (date, online, link, note) => ({
-      summary: `${label}${online ? ' (online)' : ''}`,
-      location: online ? link || 'Online' : cl.room || '',
+    const one = (date, online, link, note, o = {}) => ({
+      summary: `${label}${o.suffix || ''}${online ? ' (online)' : ''}`,
+      location: online ? link || 'Online' : o.room ?? cl.room ?? '',
       description: [note, online && link && `Join: ${link}`, c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
-      start: { dateTime: `${date}T${cl.start}:00`, timeZone: tz() },
-      end: { dateTime: `${date}T${cl.end || cl.start}:00`, timeZone: tz() },
+      start: { dateTime: `${date}T${o.start || cl.start}:00`, timeZone: tz() },
+      end: { dateTime: `${date}T${o.end || cl.end || cl.start}:00`, timeZone: tz() },
       reminders: { useDefault: false },
     });
     // days that differ from the usual (cancelled, or online/in person that day) are left out of the
@@ -231,6 +231,8 @@ function wanted() {
         ...(changed.length ? [`EXDATE;TZID=${tz()}:${changed.map(([d]) => `${d.replace(/-/g, '')}T${cl.start.replace(':', '')}00`).join(',')}`] : [])],
     };
     for (const [d, ch] of changed) {
+      const r = ch.status === 'cancelled' && ch.replacement;
+      if (r?.date) out[`class:${cl.id}:${d}:rep`] = one(r.date, !!r.online, r.link || cl.link, [ch.note, `Replaces the class of ${d}`].filter(Boolean).join(' · '), { suffix: ' (replacement)', start: r.start, end: r.end, room: r.room || '' });
       if (ch.status === 'cancelled') continue;
       out[`class:${cl.id}:${d}`] = one(d, ch.status === 'online', ch.link || cl.link, ch.note);
     }
