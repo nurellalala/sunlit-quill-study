@@ -155,18 +155,49 @@ export function themeVars(t, strength = 'rich', mode = 'dark') {
   };
 }
 
-export function applyTheme(t, strength, mode = 'dark') {
+/** '#rrggbb' → { h, s, l } (0–360, 0–100, 0–100). */
+export function hexToHsl(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const [h, s, l] = rgbToHsl((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+export function hslToHex(h, s, l) {
+  return '#' + hslToRgb(h, s, l).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** The button & highlight colours (the "brass" family) from one chosen colour. */
+export function buttonVars(hex) {
+  const { h, s } = hexToHsl(hex);
+  const S = clamp(s, 30, 90);
+  const hsl = (l, k = 1) => `hsl(${h} ${Math.round(S * k)}% ${l}%)`;
+  const rgb = (l, k = 1) => hslToRgb(h, S * k, l).join(', ');
+  return {
+    '--brass': hsl(62), '--brass-2': hsl(76), '--brass-deep': hsl(36, 0.85), '--brass-shade': hsl(50),
+    '--brass-glow': hsl(84), '--brass-ink': hsl(26, 0.85), '--brass-rgb': rgb(62), '--brass-deep-rgb': rgb(36, 0.85),
+  };
+}
+
+export function applyTheme(t, strength, mode = 'dark', button = null) {
   const root = document.documentElement.style;
   VARS.forEach((v) => root.removeProperty(v));
   if (t) Object.entries(themeVars(t, strength, mode)).forEach(([k, v]) => root.setProperty(k, v));
+  if (button) Object.entries(buttonVars(button)).forEach(([k, v]) => root.setProperty(k, v));
   const bar = t ? themeVars(t, strength, mode)['--walnut-800'] : mode === 'light' ? '#fbf6ee' : '#231712';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
 }
 
+/** Colours to offer for the buttons: the picture's own, then a few soft presets. */
+export function buttonChoices(t) {
+  const pic = (t?.palette || []).map((c) => ({ hex: hslToHex(c.h, clamp(c.s, 35, 85), 55), label: 'From your picture', pic: true }));
+  const presets = [['#c9a25e', 'Brass'], ['#d98a9a', 'Rose'], ['#9b86c9', 'Lavender'], ['#5b8fd1', 'Evening blue'], ['#4fa3a0', 'Teal'], ['#7fa86b', 'Sage'], ['#d9825b', 'Terracotta']];
+  return [...pic, ...presets.map(([hex, label]) => ({ hex, label }))];
+}
+
 /** Swatches for Settings: the app's colours, then the colours picked from the picture. */
-export function swatches(t, strength) {
+export function swatches(t, strength, button = null) {
   const v = t ? themeVars(t, strength, document.documentElement.dataset.mode) : { '--walnut-800': '#231712', '--brass': '#c9a25e', '--brass-2': '#e3c587', '--emerald': '#2f7d5e', '--verdigris': '#6cb89a', '--mint': '#9be0c3', '--mahogany': '#5a2e22', '--parchment': '#f6f0e4' };
   const app = ['--walnut-800', '--brass', '--brass-2', '--emerald', '--verdigris', '--mint', '--mahogany', '--parchment'].map((k) => `<i style="background:${v[k]}"></i>`).join('');
+  if (button) Object.assign(v, buttonVars(button));
   const pic = (t?.palette || []).map((c) => `<i class="pic" title="From your picture" style="background:hsl(${c.h} ${c.s}% ${clamp(c.l, 25, 75)}%)"></i>`).join('');
   return app + (pic ? `<span class="sw-sep" title="Colours found in the picture"></span>${pic}` : '');
 }

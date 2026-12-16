@@ -16,7 +16,7 @@ import { modal, toast, confirmBox } from './ui.js';
 import { toggleScratchpad } from './scratchpad.js';
 import { enableNotifications, disableNotifications, notifPermission, testReminder } from './reminders.js';
 import { putBlob, delBlob } from './db.js';
-import { swatches } from './theme.js';
+import { swatches, buttonChoices } from './theme.js';
 import { bgSource, bgURL, activeTheme, ensureTheme } from './background.js';
 import { exportBackup, importBackup, wipeEverything, startFresh, storageEstimate } from './backup.js';
 import { stop as stopMusic } from './player.js';
@@ -330,7 +330,9 @@ async function openSettings() {
             <label class="switch"><input type="checkbox" data-s="autoTheme" ${s.settings.autoTheme ? 'checked' : ''}><span></span> Match app colours to the picture</label>
             <div class="seg sm" role="group" aria-label="Colour strength">${[['soft', 'Soft'], ['rich', 'Rich'], ['vivid', 'Vivid']].map(([k, l]) => `<button data-s="strength" data-v="${k}" class="${(s.settings.themeStrength || 'rich') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
             <div class="swatches" title="Theme colours, then the colours found in your picture"></div>
-            <label class="field inline"><span>Show</span><select class="input sm" data-s="bgPos">${[['top', 'Top of image'], ['center', 'Middle'], ['bottom', 'Bottom of image']].map(([k, l]) => `<option value="${k}" ${(s.settings.bgPos || 'center') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <div class="btn-colours"><span class="eyebrow-sm">Button colour</span><div class="bc-row" role="group" aria-label="Button colour"></div></div>
+            <label class="field inline" title="When the screen is a different shape from the picture, part of it is cut off. This picks which part stays in view."><span>Keep in view</span><select class="input sm" data-s="bgPos">${[['top', 'Top of image'], ['center', 'Middle'], ['bottom', 'Bottom of image']].map(([k, l]) => `<option value="${k}" ${(s.settings.bgPos || 'center') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <p class="muted small">When your screen is a different shape from the picture, a strip is cut off; <em>Keep in view</em> picks which part stays.</p>
           </div>
         </div>
       </section>
@@ -396,7 +398,13 @@ async function openSettings() {
         const f = st.customBg && sp?.found;
         root.querySelector('.spot-status').innerHTML = !st.customBg ? '' : !sp ? 'Looking for the clock, screen and lamp…'
           : `Found: ${['clock', 'screen', 'lamp'].map((k) => `<span class="spot-chip ${f?.[k] ? 'ok' : 'miss'}">${f?.[k] ? '✓' : '?'} ${k === 'screen' ? 'laptop screen' : k}</span>`).join(' ')}${f && !(f.clock && f.screen && f.lamp) ? ' · use <em>Adjust spots</em> to place the rest.' : ''}`;
-        root.querySelector('.swatches').innerHTML = swatches(activeTheme(st), st.themeStrength);
+        root.querySelector('.swatches').innerHTML = swatches(activeTheme(st), st.themeStrength, st.buttonColor);
+        const bc = st.buttonColor;
+        const choices = buttonChoices(activeTheme(st));
+        const custom = bc && !choices.some((c) => c.hex === bc);
+        root.querySelector('.bc-row').innerHTML = `<button class="bc-auto ${bc ? '' : 'on'}" data-s="btnColor" data-v="" title="Follow the picture (or the app's own brass)">Auto</button>`
+          + choices.map((c) => `<button class="bc ${c.pic ? 'pic' : ''} ${bc === c.hex ? 'on' : ''}" data-s="btnColor" data-v="${c.hex}" title="${c.label}" aria-label="${c.label}" aria-pressed="${bc === c.hex}" style="--c:${c.hex}"></button>`).join('')
+          + `<label class="bc bc-custom ${custom ? 'on' : ''}" title="Any colour" style="--c:${custom ? bc : 'conic-gradient(#e57373,#ffd54f,#81c784,#64b5f6,#ba68c8,#e57373)'}">${custom ? '' : '+'}<input type="color" data-s="btnColorPick" value="${bc || '#c9a25e'}"></label>`;
         root.querySelectorAll('[data-s="strength"]').forEach((b) => { b.classList.toggle('on', b.dataset.v === (st.themeStrength || 'rich')); b.disabled = !st.autoTheme; });
         const prev = root.querySelector('.bg-preview');
         const url = await bgURL(st);
@@ -454,6 +462,7 @@ async function openSettings() {
         if (k === 'notif') e.target.checked ? await enableNotifications() : disableNotifications();
         if (k === 'amb') { update((st) => (st.settings.ambience = e.target.checked)); audio.setAmbience(e.target.checked); }
         if (k === 'chime') update((st) => (st.settings.chime = e.target.checked));
+        if (k === 'btnColorPick') update((st) => (st.settings.buttonColor = e.target.value));
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
         if (k === 'autoBackup') setAutoBackup(e.target.checked);
         if (k === 'autoSync') setAutoSync(e.target.checked);
@@ -490,6 +499,7 @@ async function openSettings() {
         if (k === 'spots') return openSpotEditor();
         if (k === 'textSize') { const v = +e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.textSize = v)); root.querySelectorAll('[data-s="textSize"]').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
         if (k === 'mode') { const v = e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.mode = v)); root.querySelectorAll('[data-s="mode"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); }
+        if (k === 'btnColor') update((st) => (st.settings.buttonColor = e.target.closest('[data-s]').dataset.v || null));
         if (k === 'strength') update((st) => (st.settings.themeStrength = e.target.closest('[data-s]').dataset.v));
         if (k === 'bgRemove') {
           await delBlob('bg:custom');

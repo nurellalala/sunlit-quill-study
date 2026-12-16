@@ -50,6 +50,7 @@ function defaults() {
       customBg: false, // timestamp when a custom background image is stored
       spots: {}, // where the clock, laptop screen, lamp… sit on the picture (js/spots.js)
       bgPos: 'center',
+      buttonColor: null, // '#rrggbb' chosen in Settings for buttons and highlights, or null to follow the picture
       autoTheme: true, // recolour the app from the background picture
       google: { clientId: '', connectedOnce: false }, // Google Calendar + Drive (js/google.js)
       spotify: { clientId: '' }, // Spotify developer app, for song artists and playlist import (js/spotify.js)

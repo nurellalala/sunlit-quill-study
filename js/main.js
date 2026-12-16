@@ -32,8 +32,8 @@ function syncTheme() {
   document.documentElement.style.fontSize = size === 100 ? '' : `${size}%`;
   document.documentElement.style.setProperty('--text-scale', size / 100);
   const t = activeTheme();
-  const key = JSON.stringify(t) + st.themeStrength + mode;
-  if (key !== lastTheme) { lastTheme = key; applyTheme(t, st.themeStrength, mode); }
+  const key = JSON.stringify(t) + st.themeStrength + mode + (st.buttonColor || '');
+  if (key !== lastTheme) { lastTheme = key; applyTheme(t, st.themeStrength, mode, st.buttonColor || null); }
   ensureTheme();
 }
 syncTheme();
