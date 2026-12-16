@@ -321,6 +321,7 @@ async function onClick(e) {
     }
     case 'spArtists': return runSpotify({ do: 'artists', pl: p.id });
     case 'spPlayerRetry': clearPlayerError(); render(); return runSpotify({ do: 'player', pl: p.id });
+    case 'spNewId': return spotifySetup({ do: 'player', pl: p.id });
     case 'spPlayer': return runSpotify({ do: 'player', pl: p.id });
     case 'spImport': return runSpotify({ do: 'import', pl: p.id });
     case 'editTrack': return editTrack(p, id);
@@ -391,7 +392,7 @@ function bgNote(p) {
   if (usePlayer()) return `<p class="muted small sp-bg">${icon('check')} Spotify songs play through the full Spotify player in this tab, and keep going in the background.</p>`;
   const err = playerError();
   if (playerOffReason()) return `<div class="sp-bg sp-err"><p><b>The full Spotify player isn’t working, so songs play in the small player.</b> ${esc(err)}</p>
-    <p><button class="btn btn-sm" data-a="spPlayerRetry">Try again</button>${p.embedUrl ? ' <span class="muted small">Meanwhile, <em>Play Spotify playlist</em> keeps going in the background.</span>' : ''}</p></div>`;
+    <p><button class="btn btn-sm" data-a="spPlayerRetry">Try again</button> <button class="link-btn" data-a="spNewId">Use a different Spotify Client ID</button>${p.embedUrl ? ' <span class="muted small">Meanwhile, <em>Play Spotify playlist</em> keeps going in the background.</span>' : ''}</p></div>`;
   return `<p class="muted small sp-bg">Music stops between songs when you’re in another tab? <button class="link-btn" data-a="spPlayer">Use the full Spotify player</button> (needs Spotify Premium).</p>`;
 }
 
@@ -465,6 +466,7 @@ function spotifySetup(job) {
         if (!/^[0-9a-f]{32}$/i.test(id)) { toast('That doesn’t look like a Client ID (32 letters and numbers).', { kind: 'error' }); return false; }
         setSpotifyClientId(id);
         spotifyDisconnect();
+        clearPlayerError();
         setTimeout(() => runSpotify(job), 50);
       } },
     ],
