@@ -169,7 +169,7 @@ function detail(p) {
           ${t.hasAudio ? '<span class="badge ghost">file</span>' : t.url ? `<span class="badge ghost">${toEmbed(t.url) ? source({ embedUrl: t.url }) : 'link'}</span>` : '<span class="badge ghost">no audio</span>'}
           <button class="icon-btn xs" data-a="delTrack" data-id="${t.id}" aria-label="Remove ${esc(t.title)}">${icon('x')}</button>
         </li>`;
-      }).join('')}</ol>` : `<p class="empty-note">No songs in your list yet.${fromService ? ` Paste them from ${source(p)} below, or upload your own.` : ''}</p>`}
+      }).join('')}</ol>` : `<p class="empty-note">Let’s fill this space with melodies you love. Paste a song link or upload your own music.</p>`}
       ${adding ? `
       <form class="track-add" data-pl="${p.id}">
         <input class="input sm" name="title" placeholder="Song title" autofocus>
