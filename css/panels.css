@@ -809,3 +809,43 @@ a.wev.gev { text-decoration: none; color: inherit; border-style: dashed; }
 .sem-add:hover { color: var(--on-glass); border-color: var(--brass); }
 .sem-caret { flex: 0 0 3px; align-self: stretch; border-radius: 3px; background: var(--brass); margin: 0 -0.45rem; }
 .g-file { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.6rem 0.8rem; border-radius: 12px; background: rgba(var(--brass-rgb), 0.15); color: var(--on-glass); margin: 0.4rem 0; } .g-file svg { width: 16px; height: 16px; flex: none; margin-top: 0.15rem; } .g-file a { color: inherit; font-weight: 600; }
+/* pop-out "Today" panel */
+.pop-body.has-dash { place-items: start center; overflow-y: auto; background-attachment: fixed; }
+.pop-body.has-dash .pop-face { width: min(52vw, 150px); }
+.pop-body.has-dash .pop-time { font-size: clamp(1.8rem, 11vw, 2.5rem); }
+.pop-fold { display: inline-flex; align-items: center; gap: 0.3rem; border: 0; background: none; color: var(--on-glass-2); font: 600 0.72rem var(--f-sans); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; padding: 0.2rem 0.5rem; }
+.pop-fold svg { width: 13px; height: 13px; transform: rotate(-90deg); transition: transform 0.2s; }
+.pop-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pop-dash { width: 100%; display: flex; flex-direction: column; gap: 0.55rem; }
+.pop-body:not(.has-dash) .pop-dash { display: none; }
+.pd-sec { padding: 0.6rem 0.7rem; border-radius: 14px; background: rgba(0, 0, 0, 0.16); }
+.pd-sec h3 { margin: 0 0 0.35rem; font: 600 0.66rem var(--f-sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-glass-2); }
+.pd-head { display: flex; justify-content: space-between; align-items: baseline; }
+.pd-head h3 { margin: 0; }
+.pd-head strong { font: 600 1.15rem var(--f-display); }
+.pd-bar { display: flex; gap: 2px; height: 6px; margin: 0.45rem 0 0.3rem; border-radius: 3px; overflow: hidden; }
+.pd-bar i { display: block; min-width: 3px; }
+.pd-legend { display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; font-size: 0.7rem; color: var(--on-glass-2); }
+.pd-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.pd-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.pd-subject { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.45rem; font-size: 0.72rem; color: var(--on-glass-2); }
+.pd-subject select { flex: 1; max-width: 60%; padding: 0.25rem 0.45rem; border-radius: 8px; border: 1px solid rgba(var(--brass-rgb), 0.35); background: rgba(255, 255, 255, 0.08); color: var(--on-glass); font: 600 0.75rem var(--f-sans); }
+.pd-subject option { color: #2b1d16; }
+.pd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.pd-list li { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.pd-list li.past { opacity: 0.45; }
+.pd-list li.now strong { color: var(--brass); }
+.pd-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.pd-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pd-main strong { font-size: 0.8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-main small { font-size: 0.68rem; color: var(--on-glass-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tag { flex: none; font: 700 0.62rem var(--f-sans); padding: 0.15rem 0.45rem; border-radius: 999px; background: rgba(var(--brass-rgb), 0.2); color: var(--on-glass); white-space: nowrap; }
+.pd-tag.now { background: var(--brass); color: #2b1d16; }
+.pd-tag.cd-overdue { background: #c0533e; color: #fff; }
+.pd-tag.cd-today { background: var(--brass); color: #2b1d16; }
+.pd-empty { margin: 0; font-size: 0.74rem; color: var(--on-glass-2); }
+.pd-check { position: relative; flex: none; width: 16px; height: 16px; cursor: pointer; }
+.pd-check input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.pd-check span { position: absolute; inset: 0; border-radius: 5px; border: 1.5px solid var(--brass); }
+.pd-check input:checked + span { background: var(--brass); }
+.pd-check input:focus-visible + span { outline: 2px solid var(--on-glass); outline-offset: 1px; }
