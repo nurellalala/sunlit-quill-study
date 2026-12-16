@@ -22,9 +22,9 @@ const SPOT_KEY = 'sunlit-quill-study:resume';
 const spots = () => { try { return JSON.parse(localStorage.getItem(SPOT_KEY)) || {}; } catch { return {}; } };
 function saveSpot() {
   const id = st.order[st.pos];
-  if (!st.plId || !id || st.embed) return;
+  if (!st.plId || !id) return; // a song of your list (uploaded, or a Spotify/YouTube song); not a whole linked playlist
   const all = spots();
-  all[st.plId] = { trackId: id, time: Math.floor(audio.currentTime || 0) };
+  all[st.plId] = { trackId: id, time: Math.floor(st.embed ? ctl?.time?.() || 0 : audio.currentTime || 0) };
   try { localStorage.setItem(SPOT_KEY, JSON.stringify(all)); } catch {}
 }
 /** The song and second to carry on from in a playlist, if it still exists. */
@@ -80,7 +80,7 @@ export async function restoreNow() {
     emit();
   }
 }
-setInterval(() => { if (st.playing) saveNow(); }, 5000);
+setInterval(() => { if (st.playing) { saveNow(); if (st.embed) saveSpot(); } }, 5000);
 window.addEventListener('pagehide', () => saveNow());
 
 let seekTo = 0;
@@ -92,8 +92,9 @@ const prefs = () => getState().settings.player || { shuffle: false, repeat: 'all
 export function state() {
   const p = byId('playlists', st.plId);
   const track = p?.tracks.find((t) => t.id === st.order[st.pos]) || null;
-  return { playlist: p || null, track, playing: st.playing, embed: st.embed, shuffle: prefs().shuffle, repeat: prefs().repeat,
-    time: audio.currentTime || 0, duration: Number.isFinite(audio.duration) ? audio.duration : 0, startedBy: st.startedBy,
+  const sdk = !!(st.embed && ctl?.sdk); // a Spotify song on the full player: shown like your own songs, with a progress bar
+  return { playlist: p || null, track, playing: st.playing, embed: st.embed, sdk, shuffle: prefs().shuffle, repeat: prefs().repeat,
+    time: sdk ? ctl.time() : audio.currentTime || 0, duration: sdk ? ctl.duration() : Number.isFinite(audio.duration) ? audio.duration : 0, startedBy: st.startedBy,
     queue: p ? st.order.map((id) => p.tracks.find((t) => t.id === id)).filter(Boolean) : [], pos: st.pos,
     controllable: !!(st.embed && ctl?.controllable),
     hasNext: st.order.length > 1 || prefs().repeat !== 'off' };
@@ -149,7 +150,8 @@ async function loadCurrent(autoplay) {
   // a link: embed it if we can, otherwise open it in a new tab
   stopAudio();
   const emb = toEmbed(track.url);
-  if (emb) { ctl = null; st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id, autoplay: true, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) }; st.playing = false; }
+  const startAt = seekTo; seekTo = 0;
+  if (emb) { ctl = null; st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id, autoplay: true, startAt, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) }; st.playing = false; }
   else { window.open(track.url, '_blank', 'noopener'); st.playing = false; }
   emit();
 }
@@ -157,7 +159,8 @@ async function loadCurrent(autoplay) {
 function stopAudio() { audio.pause(); audio.removeAttribute('src'); audio.load(); }
 
 /* the now-playing bar hands over the docked player's remote control, and reports its play/pause */
-export function setEmbedControl(c) { ctl = c; emit(); }
+let pendingPlay = false;
+export function setEmbedControl(c) { ctl = c; if (pendingPlay && c?.controllable) { pendingPlay = false; c.play(); } emit(); }
 export function embedState(playing) { if (st.embed && st.playing !== playing) { st.playing = playing; emit(); } }
 
 /** Jump to a song in the queue. */
@@ -169,19 +172,23 @@ export function jumpTo(trackId) {
 }
 
 export function toggle() {
-  if (st.embed) return ctl?.controllable && ctl.toggle();
+  if (st.embed) { if (ctl?.controllable) ctl.toggle(); else pendingPlay = !pendingPlay; return; }
   if (!st.plId) return;
   if (audio.paused) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
   else { audio.pause(); st.playing = false; emit(); }
 }
 export function pause() {
-  if (st.embed) { if (ctl?.controllable) { ctl.pause(); return true; } return false; } // no remote control: it can only be paused inside the player
+  if (st.embed) { saveSpot(); if (ctl?.controllable) { ctl.pause(); return true; } return false; } // no remote control: it can only be paused inside the player
   saveSpot();
   if (!audio.paused) { audio.pause(); st.playing = false; emit(); }
   return true;
 }
 export function resume() {
-  if (st.embed) { if (ctl?.controllable) ctl.play(); return; }
+  if (st.embed) {
+    if (ctl?.controllable) ctl.play();
+    else pendingPlay = true; // the player is still starting (e.g. just after a refresh): play once it's ready
+    return;
+  }
   if (st.plId && audio.paused && audio.src) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
 }
 
@@ -196,11 +203,17 @@ export function next(auto = false) {
 }
 export function prev() {
   if (!st.order.length) return;
-  if (audio.currentTime > 4) { audio.currentTime = 0; return; }
+  if (st.embed && ctl?.sdk && ctl.time() > 4) { ctl.seek(0); return; }
+  if (!st.embed && audio.currentTime > 4) { audio.currentTime = 0; return; }
   st.pos = (st.pos - 1 + st.order.length) % st.order.length;
   loadCurrent(true);
 }
-export function seek(frac) { if (audio.duration) audio.currentTime = frac * audio.duration; }
+export function seek(frac) {
+  if (st.embed) { ctl?.seek?.(frac); return emit(); }
+  if (audio.duration) audio.currentTime = frac * audio.duration;
+}
+// the full Spotify player has no time events of its own: refresh the progress bar while it plays
+setInterval(() => { if (st.playing && st.embed && ctl?.sdk) listeners.forEach((fn) => fn(state())); }, 500);
 
 export function setShuffle(on) {
   update((s) => (s.settings.player = { ...prefs(), shuffle: on }), { silent: true });
@@ -224,6 +237,7 @@ export function closeEmbed() {
 }
 export function stop() {
   saveSpot();
+  pendingPlay = false;
   stopAudio();
   ctl = null;
   Object.assign(st, { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' });
@@ -252,7 +266,7 @@ audio.addEventListener('timeupdate', () => {
   if (Math.abs(audio.currentTime - lastT) >= 0.5) { lastT = audio.currentTime; listeners.forEach((fn) => fn(state())); }
   if (Date.now() - lastSave > 5000) { lastSave = Date.now(); saveSpot(); }
 });
-window.addEventListener('pagehide', saveSpot);
+window.addEventListener('pagehide', () => saveSpot());
 
 /* lock-screen / headphone controls on phones and computers */
 function mediaSession() {

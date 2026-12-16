@@ -43,7 +43,7 @@ function paint(s) {
   // the next song of your list in the same kind of player: load it into the open one instead of a new player
   const reuse = key !== embedKey && s.embed && s.track && ctl?.load && ctl.kind === s.embed.kind.split(' ')[0]
     && s.embed.kind === lastKind && s.embed.kind !== 'soundcloud' && ctl.load(s.embed, !!s.embed.autoplay);
-  if (reuse) embedKey = key;
+  if (reuse) { embedKey = key; const c = ctl; queueMicrotask(() => { if (ctl === c) player.setEmbedControl(c); }); } // the player forgot it when the song changed (after this paint, not inside it)
   if (s.embed) lastKind = s.embed.kind;
   if (key !== embedKey) {
     embedKey = key;
@@ -64,11 +64,12 @@ function paint(s) {
       });
     }
   }
-  bar.classList.toggle('has-embed', !!s.embed);
+  bar.classList.toggle('has-embed', !!s.embed && !s.sdk);
   const main = bar.querySelector('.np-main');
   const coverKey = `${p?.id}|${p?.hasCover}|${p?.artUrl}|${p?.name}`;
   const pct = s.duration ? (s.time / s.duration) * 100 : 0;
-  if (s.embed) {
+  const mode = s.embed && !s.sdk ? 'embed' : s.sdk ? 'sdk' : 'audio';
+  if (mode === 'embed') {
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${p ? coverHTML(p, 'xs') : `<span class="pl-cover xs">${icon('music')}</span>`}</button>
       <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(s.embed.kind === 'youtube' && location.protocol === 'file:' ? 'Opens in your browser' : p?.name && p.name !== s.embed.title ? p.name : s.controllable ? SOURCE[s.embed.kind.split(' ')[0]] || 'Playing in the player below' : 'Press play in the player')}</small></div>
@@ -77,7 +78,7 @@ function paint(s) {
         ${s.track ? `<button class="icon-btn sm" data-np="next" aria-label="Next">${icon('next')}</button>` : ''}
         ${queueBtn(s)}
         <button class="icon-btn sm" data-np="close" aria-label="Close player">${icon('x')}</button></div>`;
-  } else if (main.dataset.track !== s.track.id || main.dataset.mode !== 'audio' || coverKey !== lastCover) {
+  } else if (main.dataset.track !== s.track.id || main.dataset.mode !== mode || coverKey !== lastCover) {
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${coverHTML(p, 'xs')}</button>
       <div class="np-text"><strong>${esc(s.track.title)}</strong><small>${esc([s.track.artist, p.name].filter(Boolean).join(' · '))}</small>
@@ -93,12 +94,12 @@ function paint(s) {
       </div>`;
     main.dataset.track = s.track.id;
   }
-  main.dataset.mode = s.embed ? 'embed' : 'audio';
+  main.dataset.mode = mode;
   main.querySelector('[data-np="queue"]')?.classList.toggle('on', queueOpen);
   main.querySelector('[data-np="queue"]')?.setAttribute('aria-expanded', queueOpen);
   paintQueue(s);
   if (coverKey !== lastCover) { lastCover = coverKey; hydrateCovers(main); }
-  if (!s.embed) {
+  if (mode !== 'embed') {
     main.querySelector('.np-play').innerHTML = icon(s.playing ? 'pause' : 'play');
     main.querySelector('[data-np="shuffle"]').classList.toggle('on', s.shuffle);
     const rep = main.querySelector('.np-rep');

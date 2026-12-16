@@ -152,7 +152,7 @@ function detail(p) {
         <p class="pl-badges">${bk ? `<span class="badge ghost">${icon('book')} ${esc(bk.title)}</span>` : ''}${tag ? `<span class="badge ghost">${esc(p.groupBy)}: ${esc(tag)}</span>` : ''}<span class="badge ghost">${songs(p.tracks.length)}</span>${emb ? `<span class="badge ghost">${icon('link')} ${source(p)}</span>` : ''}</p>
         ${p.description ? `<p class="muted pl-desc">${esc(p.description)}</p>` : ''}
         <div class="row gap wrap pl-actions">
-          ${playable ? `<button class="btn btn-primary" data-a="${playingHere && !np.embed ? 'pauseAll' : 'playAll'}" data-id="${p.id}">${icon(playingHere && !np.embed ? 'pause' : 'play')} ${playingHere && !np.embed ? 'Pause' : 'Play all'}</button>
+          ${playable ? `<button class="btn btn-primary" data-a="${playingHere && np.track ? 'pauseAll' : 'playAll'}" data-id="${p.id}">${icon(playingHere && np.track ? 'pause' : 'play')} ${playingHere && np.track ? 'Pause' : here && np.track ? 'Resume' : 'Play all'}</button>
             <button class="btn ${np.shuffle ? 'btn-emerald' : ''}" data-a="shuffleAll" data-id="${p.id}">${icon('shuffle')} Shuffle</button>` : ''}
           ${emb && !playable ? `<button class="btn btn-primary" data-a="playEmbed" data-id="${p.id}">${icon('play')} Play ${source(p)} ${emb.kind.includes('compact') ? 'song' : 'playlist'}</button>` : ''}
           <button class="icon-btn" data-a="editPl" data-id="${p.id}" title="Edit" aria-label="Edit playlist">${icon('edit')}</button>
@@ -286,8 +286,8 @@ async function onClick(e) {
     case 'editPl': return plModal(byId('playlists', id));
     case 'playPl': {
       const np = player.state();
-      if (np.playlist?.id === id && np.playing && !np.embed) return player.pause();
-      if (np.playlist?.id === id && !np.playing && np.track && !np.embed) return player.resume();
+      if (np.playlist?.id === id && np.playing && np.track) return player.pause();
+      if (np.playlist?.id === id && !np.playing && np.track) return player.resume();
       const rp = player.resumePoint(id); // carry on where you left off
       return player.playPlaylist(id, rp?.trackId || null, { at: rp?.time || 0 });
     }

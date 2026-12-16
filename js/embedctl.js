@@ -101,7 +101,6 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
     if (emb.sdk && m[1] === 'track') {
       mountSdk(box, ctl, m[2], emb, { autoplay, onState, onReady, onEnded }).catch((e) => {
         if (ctl.dead) return;
-        box.querySelector('.np-sdk')?.remove();
         if (e.message) toast(e.message, { kind: 'info', timeout: 7000 });
         dispatchEvent(new Event('nook:spotify-player'));
         iframeWay();
@@ -167,18 +166,14 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
 async function mountSdk(box, ctl, trackId, emb, { autoplay, onState, onReady, onEnded }) {
   const { player, deviceId } = await spotifyPlayer();
   if (ctl.dead) return;
-  const note = document.createElement('div');
-  note.className = 'np-sdk';
-  note.textContent = 'Playing through Spotify in this tab';
-  box.append(note);
-  let cur = trackId, started = false, ended = false, pos = (+emb.startAt || 0) * 1000, dur = 0, lastPos = 0, endTimer = 0;
+  let cur = trackId, started = false, ended = false, pos = (+emb.startAt || 0) * 1000, dur = 0, lastPos = 0, endTimer = 0, at = 0, playing = false;
   const finish = () => { clearTimeout(endTimer); if (ended || ctl.dead) return; ended = true; onEnded(); };
-  const start = async (id, ms) => { cur = id; ended = false; started = true; lastPos = 0; await playOnPlayer(deviceId, id, ms); };
+  const start = async (id, ms) => { if (id !== cur) dur = 0; cur = id; ended = false; started = true; lastPos = 0; pos = ms; at = Date.now(); await playOnPlayer(deviceId, id, ms); };
   const onChange = (st) => {
     if (!st || ctl.dead) return;
     const id = st.track_window?.current_track?.id;
     if (id && id !== cur && !st.track_window?.current_track?.linked_from?.id) return; // another song's leftovers
-    pos = st.position; dur = st.duration || dur;
+    pos = st.position; dur = st.duration || dur; at = Date.now(); playing = !st.paused;
     onState(!st.paused);
     clearTimeout(endTimer);
     if (!st.paused) { lastPos = pos; if (dur > pos) endTimer = setTimeout(finish, dur - pos + 1500); return; }
@@ -191,19 +186,27 @@ async function mountSdk(box, ctl, trackId, emb, { autoplay, onState, onReady, on
     play: () => (started ? player.resume() : start(cur, pos).catch((e) => toast(e.message, { kind: 'error' }))),
     pause: () => player.pause(),
     toggle: () => (started ? player.togglePlay() : ctl.play()),
-    time: () => pos / 1000,
+    time: () => Math.min(dur || Infinity, pos + (playing ? Date.now() - at : 0)) / 1000,
+    duration: () => dur / 1000,
+    seek: (frac) => {
+      if (!dur) return;
+      const ms = Math.floor(frac * dur);
+      if (!started) { pos = ms; return start(cur, ms).catch((e) => toast(e.message, { kind: 'error' })); }
+      pos = ms; at = Date.now(); lastPos = ms;
+      player.seek(ms);
+    },
     load: (next, play = true) => {
       const n = /\/embed\/track\/([A-Za-z0-9]+)/.exec(next.src);
       if (!n) return false;
       clearTimeout(endTimer);
       if (play) start(n[1], 0).catch((e) => toast(e.message, { kind: 'error' }));
-      else { cur = n[1]; started = false; pos = 0; player.pause(); }
+      else { cur = n[1]; started = false; pos = 0; dur = 0; player.pause(); }
       return true;
     },
     setTall() {},
     destroy: () => { ctl.dead = true; clearTimeout(endTimer); player.removeListener('player_state_changed', onChange); player.pause().catch(() => {}); box.innerHTML = ''; },
   });
-  if (autoplay) await start(cur, 0);
+  if (autoplay) await start(cur, pos); // pos: where focus music or a refresh left off
   onReady(ctl);
 }
 
