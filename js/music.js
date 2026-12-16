@@ -288,8 +288,7 @@ async function onClick(e) {
       const np = player.state();
       if (np.playlist?.id === id && np.playing && np.track) return player.pause();
       if (np.playlist?.id === id && !np.playing && np.track) return player.resume();
-      const rp = player.resumePoint(id); // carry on where you left off
-      return player.playPlaylist(id, rp?.trackId || null, { at: rp?.time || 0 });
+      return player.playPlaylist(id); // another playlist: from its first song, from the first second
     }
     case 'playAll': if (player.state().shuffle) player.setShuffle(false); return player.state().playlist?.id === id && player.state().track && !player.state().playing ? player.resume() : player.playPlaylist(id);
     case 'pauseAll': return player.pause();
