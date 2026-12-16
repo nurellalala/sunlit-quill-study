@@ -94,9 +94,18 @@ addEventListener('resize', () => { if (root && isActive()) fitPage(); });
 // the Page style panel closes when you click back into the writing (or anywhere else) or press Esc
 const closePagePop = () => { root?.querySelector('.page-pop')?.remove(); root?.querySelector('.tb-page')?.classList.remove('on'); };
 document.addEventListener('pointerdown', (e) => { if (root?.querySelector('.page-pop') && !e.target.closest('.page-pop, .tb-page')) closePagePop(); }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root?.querySelector('.page-pop')) closePagePop(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root?.querySelector('.page-pop')) { e.stopImmediatePropagation(); e.preventDefault(); closePagePop(); } }, true); // only closes the panel
+/* the size menu's "normal" is the page size: show it by name (e.g. "Small (page)") so it never looks unset */
+function paintSizeMenu() {
+  const sel = root.querySelector('.tb-size');
+  if (!sel) return;
+  const name = PAGE_OPTS.size.find(([k]) => k === pageOf(book()).size)?.[1] || 'Normal';
+  const labels = { s: 'Smaller', n: `${name} (page)`, l: 'Larger', xl: 'Much larger', xxl: 'Huge' };
+  [...sel.options].forEach((o) => { if (labels[o.value]) o.textContent = labels[o.value]; });
+}
 function paintZoom() {
   fitPage();
+  paintSizeMenu();
   const z = getState().settings.editorZoom || 100;
   root.querySelector('.manuscript')?.style.setProperty('--ms-zoom', z / 100);
   const v = root.querySelector('.tb-zoom-val');
@@ -221,7 +230,7 @@ function overview(b) {
 const PAGE_DEFAULT = { size: 'n', align: 'left', lh: 'normal', para: 'space' };
 const PAGE_OPTS = {
   size: [['s', 'Small'], ['n', 'Normal'], ['l', 'Large']],
-  align: [['left', 'Left'], ['justify', 'Justified']],
+  align: [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['justify', 'Justified']],
   lh: [['tight', 'Tight'], ['normal', 'Normal'], ['loose', 'Loose']],
   para: [['space', 'Space between'], ['indent', 'Indent first line']],
 };
@@ -358,6 +367,7 @@ async function onClick(e) {
     update(() => { b.page = { ...pageOf(b), [k]: v }; }, { silent: true });
     const page = root.querySelector('.manuscript');
     if (page) page.className = `manuscript ${pageClass(b)}`;
+    paintSizeMenu();
     el.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el));
     return;
   }

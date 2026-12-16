@@ -217,5 +217,14 @@ export function onPaste(e) {
   const text = e.clipboardData?.getData('text/plain');
   if (!html && !text) return;
   e.preventDefault();
-  document.execCommand('insertHTML', false, html ? sanitize(html) : textToHtml(text));
+  let clean = html ? sanitize(html) : textToHtml(text);
+  if (html) {
+    // Word and Google Docs mark every paragraph "left" or "justify": drop that so the book's Page style decides
+    // (centred or right-aligned lines, like a title or a scene break, keep their alignment)
+    const t = document.createElement('template');
+    t.innerHTML = clean;
+    t.content.querySelectorAll('[style*="text-align"]').forEach((n) => { if (/^(left|start|justify)$/.test(n.style.textAlign)) { n.style.textAlign = ''; if (!n.getAttribute('style')) n.removeAttribute('style'); } });
+    clean = t.innerHTML;
+  }
+  document.execCommand('insertHTML', false, clean);
 }

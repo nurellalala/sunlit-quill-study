@@ -946,3 +946,6 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .page-pop .pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.2rem; font-size: 0.82rem; }
 @keyframes popIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 760px) { .manuscript { height: auto; min-height: 60vh; max-height: 75vh; } }
+.manuscript.pg-center :is(p, div, li, blockquote):not([style*="text-align"]) { text-align: center; }
+.manuscript.pg-right :is(p, div, li, blockquote):not([style*="text-align"]) { text-align: right; }
+.manuscript.pg-center.pg-indent :is(p, div), .manuscript.pg-right.pg-indent :is(p, div) { text-indent: 0; }
