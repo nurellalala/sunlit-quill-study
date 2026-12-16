@@ -154,7 +154,7 @@ function detail(p) {
         <div class="row gap wrap pl-actions">
           ${playable ? `<button class="btn btn-primary" data-a="${playingHere && !np.embed ? 'pauseAll' : 'playAll'}" data-id="${p.id}">${icon(playingHere && !np.embed ? 'pause' : 'play')} ${playingHere && !np.embed ? 'Pause' : 'Play all'}</button>
             <button class="btn ${np.shuffle ? 'btn-emerald' : ''}" data-a="shuffleAll" data-id="${p.id}">${icon('shuffle')} Shuffle</button>` : ''}
-          ${emb ? `<button class="btn ${playable ? '' : 'btn-primary'}" data-a="playEmbed" data-id="${p.id}">${icon('play')} Play ${source(p)} ${emb.kind.includes('compact') ? 'song' : 'playlist'}</button>` : ''}
+          ${emb && !playable ? `<button class="btn btn-primary" data-a="playEmbed" data-id="${p.id}">${icon('play')} Play ${source(p)} ${emb.kind.includes('compact') ? 'song' : 'playlist'}</button>` : ''}
           <button class="icon-btn" data-a="editPl" data-id="${p.id}" title="Edit" aria-label="Edit playlist">${icon('edit')}</button>
           <button class="icon-btn" data-a="delPl" data-id="${p.id}" title="Delete" aria-label="Delete playlist">${icon('trash')}</button>
           ${p.hasCover ? `<button class="link-btn" data-a="rmCover" data-id="${p.id}">Remove cover</button>` : ''}
@@ -392,7 +392,7 @@ function bgNote(p) {
   if (usePlayer()) return `<p class="muted small sp-bg">${icon('check')} Spotify songs play through the full Spotify player in this tab, and keep going in the background.</p>`;
   const err = playerError();
   if (playerOffReason()) return `<div class="sp-bg sp-err"><p><b>The full Spotify player isn’t working, so songs play in the small player.</b> ${esc(err)}</p>
-    <p><button class="btn btn-sm" data-a="spPlayerRetry">Try again</button> <button class="link-btn" data-a="spNewId">Use a different Spotify Client ID</button>${p.embedUrl ? ' <span class="muted small">Meanwhile, <em>Play Spotify playlist</em> keeps going in the background.</span>' : ''}</p></div>`;
+    <p><button class="btn btn-sm" data-a="spPlayerRetry">Try again</button> <button class="link-btn" data-a="spNewId">Use a different Spotify Client ID</button></p></div>`;
   return `<p class="muted small sp-bg">Music stops between songs when you’re in another tab? <button class="link-btn" data-a="spPlayer">Use the full Spotify player</button> (needs Spotify Premium).</p>`;
 }
 
