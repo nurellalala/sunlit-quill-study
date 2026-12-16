@@ -171,9 +171,12 @@ export function jumpTo(trackId) {
   loadCurrent(true);
 }
 
+// a song is chosen but nothing is loaded to play it (its player was closed): load it again
+const unloaded = () => st.plId && !st.embed && !audio.getAttribute('src') && state().track;
 export function toggle() {
   if (st.embed) { if (ctl?.controllable) ctl.toggle(); else pendingPlay = !pendingPlay; return; }
   if (!st.plId) return;
+  if (unloaded()) { loadCurrent(true); return; }
   if (audio.paused) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
   else { audio.pause(); st.playing = false; emit(); }
 }
@@ -189,6 +192,7 @@ export function resume() {
     else pendingPlay = true; // the player is still starting (e.g. just after a refresh): play once it's ready
     return;
   }
+  if (unloaded()) { loadCurrent(true); return; }
   if (st.plId && audio.paused && audio.src) audio.play().then(() => { st.playing = true; emit(); }).catch(() => {});
 }
 
@@ -229,6 +233,10 @@ export function cycleRepeat() {
 }
 
 export function closeEmbed() {
+  // the docked player was playing a song from your list: closing it stops the list (and remembers the
+  // spot, so Resume carries on). A link opened on its own over an uploaded-song list just goes away.
+  const t = state().track;
+  if (t && !(t.hasAudio || isAudioUrl(t.url))) return stop();
   ctl = null;
   st.embed = null;
   if (!st.order.length) { st.plId = null; }
