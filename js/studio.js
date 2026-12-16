@@ -81,7 +81,22 @@ export function mountStudio(el) {
 }
 
 const isActive = () => current().view === 'studio';
+/* The writing page fills the space under the toolbar down to the bottom of the window (above the
+   music bar), so the page scrolls on its own and the toolbar never slides away. */
+function fitPage() {
+  const m = root.querySelector('.manuscript');
+  const views = root.closest('#views') || document.getElementById('views');
+  if (!m || !views || innerWidth <= 760) { if (m) m.style.height = ''; return; }
+  const top = m.getBoundingClientRect().top - views.getBoundingClientRect().top + views.scrollTop;
+  m.style.height = `${Math.max(380, views.clientHeight - top - 64)}px`;
+}
+addEventListener('resize', () => { if (root && isActive()) fitPage(); });
+// the Page style panel closes when you click back into the writing (or anywhere else) or press Esc
+const closePagePop = () => { root?.querySelector('.page-pop')?.remove(); root?.querySelector('.tb-page')?.classList.remove('on'); };
+document.addEventListener('pointerdown', (e) => { if (root?.querySelector('.page-pop') && !e.target.closest('.page-pop, .tb-page')) closePagePop(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root?.querySelector('.page-pop')) closePagePop(); });
 function paintZoom() {
+  fitPage();
   const z = getState().settings.editorZoom || 100;
   root.querySelector('.manuscript')?.style.setProperty('--ms-zoom', z / 100);
   const v = root.querySelector('.tb-zoom-val');
@@ -201,6 +216,28 @@ function overview(b) {
 }
 
 /* ---------------- Manuscript ---------------- */
+/* Page style: how every chapter of this book looks, set once (no selecting): text size, alignment,
+   line spacing and how paragraphs are separated. Words given their own size or alignment keep it. */
+const PAGE_DEFAULT = { size: 'n', align: 'left', lh: 'normal', para: 'space' };
+const PAGE_OPTS = {
+  size: [['s', 'Small'], ['n', 'Normal'], ['l', 'Large']],
+  align: [['left', 'Left'], ['justify', 'Justified']],
+  lh: [['tight', 'Tight'], ['normal', 'Normal'], ['loose', 'Loose']],
+  para: [['space', 'Space between'], ['indent', 'Indent first line']],
+};
+const PAGE_LABEL = { size: 'Text size', align: 'Alignment', lh: 'Line spacing', para: 'Paragraphs' };
+const pageOf = (b) => ({ ...PAGE_DEFAULT, ...(b?.page || {}) });
+const pageClass = (b) => { const pg = pageOf(b); return `pg-${pg.size} pg-${pg.align} pg-lh-${pg.lh} pg-${pg.para}`; };
+function pagePop(b) {
+  const pg = pageOf(b);
+  return `<div class="page-pop card-parchment" role="dialog" aria-label="Page style">
+    <p class="pp-title">Page style <small>for every chapter of this book</small></p>
+    ${Object.entries(PAGE_OPTS).map(([k, opts]) => `<div class="pp-row"><span>${PAGE_LABEL[k]}</span><div class="seg sm">${opts.map(([v, l]) => `<button type="button" data-a="pageSet" data-k="${k}" data-v="${v}" class="${pg[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`).join('')}
+    <div class="pp-foot"><button type="button" class="link-btn" data-a="pageClean" title="Remove the sizes and alignments set on words or paragraphs in this chapter, so it follows the page style">Clear word sizes in this chapter</button>
+      <button type="button" class="btn btn-sm" data-a="pageStyle">Done</button></div>
+  </div>`;
+}
+
 function manuscript(b) {
   if (!b.chapters.find((c) => c.id === ui.chapterId)) ui.chapterId = b.chapters[b.chapters.length - 1]?.id || null;
   const ch = b.chapters.find((c) => c.id === ui.chapterId);
@@ -218,7 +255,7 @@ function manuscript(b) {
       <div class="row between"><input class="input chapter-title" data-ch="title" value="${esc(ch.title)}" aria-label="Chapter title">
         <button class="icon-btn" data-a="delChapter" data-id="${ch.id}" title="Delete chapter">${icon('trash')}</button></div>
       ${TOOLBAR}
-      <div class="manuscript" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Chapter text" data-ch="html" spellcheck="true" data-placeholder="Once, in the reading room…">${chapterHtml(ch)}</div>
+      <div class="manuscript ${pageClass(b)}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Chapter text" data-ch="html" spellcheck="true" data-placeholder="Once, in the reading room…">${chapterHtml(ch)}</div>
       <div class="ms-status"><span data-live="chWords">${fmtNum(wordCount(ch.text))} words in chapter</span><span>Saved automatically</span></div>
     </div>` : `<div class="empty-state card-parchment"><p>No chapters yet.</p><button class="btn btn-primary" data-a="addChapter">Add a chapter</button></div>`}
   </div>`;
@@ -304,6 +341,36 @@ async function onClick(e) {
   if (!el || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'file')) return;
   const a = el.dataset.a, id = el.dataset.id;
   const b = book();
+  if (a === 'pageStyle') {
+    const ed = root.querySelector('.ms-editor');
+    const open = ed?.querySelector('.page-pop');
+    if (open) open.remove();
+    else {
+      const tb = ed?.querySelector('.ms-toolbar');
+      tb?.insertAdjacentHTML('afterend', pagePop(b));
+      if (tb) ed.querySelector('.page-pop').style.top = `${tb.offsetTop + tb.offsetHeight + 6}px`; // floats just under the toolbar, over the page
+    }
+    root.querySelector('.tb-page')?.classList.toggle('on', !open);
+    return;
+  }
+  if (a === 'pageSet') {
+    const { k, v } = el.dataset;
+    update(() => { b.page = { ...pageOf(b), [k]: v }; }, { silent: true });
+    const page = root.querySelector('.manuscript');
+    if (page) page.className = `manuscript ${pageClass(b)}`;
+    el.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el));
+    return;
+  }
+  if (a === 'pageClean') {
+    const page = root.querySelector('.manuscript');
+    if (!page) return;
+    page.querySelectorAll('span[class^="fs-"]').forEach((x) => x.replaceWith(...x.childNodes));
+    page.querySelectorAll('[style*="text-align"]').forEach((x) => { if (!/✦/.test(x.textContent)) x.style.textAlign = ''; });
+    page.querySelectorAll('[style=""]').forEach((x) => x.removeAttribute('style'));
+    saveManuscript(page);
+    toast('This chapter now follows the page style.', { kind: 'success', timeout: 2500 });
+    return;
+  }
   switch (a) {
     case 'tab': return navigate('studio', el.dataset.tab);
     case 'selectBook': return update((s) => (s.settings.activeBookId = id));

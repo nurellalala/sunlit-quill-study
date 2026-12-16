@@ -55,7 +55,10 @@ const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 export const TOOLBAR = `
 <div class="ms-toolbar" role="toolbar" aria-label="Formatting">
   <div class="tb-group">
-    <select class="tb-size" aria-label="Text size" title="Text size (select text first)">${SIZES.map(([k, l]) => `<option value="${k}" ${k === 'n' ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button type="button" class="tb-page" data-a="pageStyle" aria-haspopup="dialog" title="Page style for the whole book: text size, alignment, spacing (no need to select text)">${I('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 15h7M9 18h4"/>')}<span>Page</span></button>
+  </div>
+  <div class="tb-group">
+    <select class="tb-size" aria-label="Text size" title="Size of the selected words (for the whole book, use Page)">${SIZES.map(([k, l]) => `<option value="${k}" ${k === 'n' ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </div>
   <div class="tb-group">
     ${B('bold', 'Bold (Ctrl+B)', '<b>B</b>')}

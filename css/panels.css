@@ -923,3 +923,26 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .legend { gap: 0.45rem 1.1rem; }
 .legend .lg-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
 .legend .lg-h { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.66rem; opacity: 0.7; }
+
+/* ---------- manuscript: page style for the whole book, and calmer scrolling ---------- */
+/* the page fills the window under the toolbar, and scrolling inside it stays inside it */
+.manuscript { min-height: 380px; height: calc(100dvh - 400px); max-height: none; overscroll-behavior: contain; scroll-padding: 2rem 0; }
+.ms-editor { position: relative; }
+.manuscript.pg-s { --page-fs: calc(1.1rem * var(--ms-zoom, 1)); }
+.manuscript.pg-l { --page-fs: calc(1.5rem * var(--ms-zoom, 1)); }
+.manuscript.pg-justify :is(p, div, li, blockquote):not([style*="text-align"]) { text-align: justify; }
+.manuscript.pg-lh-tight { line-height: 1.5; }
+.manuscript.pg-lh-loose { line-height: 2.05; }
+.manuscript.pg-indent :is(p, div) { margin-bottom: 0.15em; }
+.manuscript.pg-indent :is(p, div):not([style*="text-align: center"]) { text-indent: 1.8em; }
+.manuscript.pg-indent :is(h2, h3, blockquote) + :is(p, div), .manuscript.pg-indent > :is(p, div):first-child { text-indent: 0; }
+.tb-page { display: inline-flex; align-items: center; gap: 0.3rem; height: 34px; padding: 0 0.7rem; border-radius: 9px; border: 1px solid rgba(var(--brass-rgb), 0.35); background: rgba(255, 255, 255, 0.4); color: var(--on-glass); font: 600 0.8rem var(--f-sans); cursor: pointer; }
+.tb-page svg { width: 16px; height: 16px; }
+.tb-page:hover, .tb-page.on { background: var(--brass); color: var(--on-brass); }
+.page-pop { position: absolute; top: 60px; left: 0; background: rgba(var(--walnut-800-rgb), 0.96) !important; width: min(440px, 100%); z-index: 5; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; gap: 0.55rem; padding: 0.9rem 1rem; border-radius: 14px; animation: popIn 0.18s ease-out; }
+.page-pop .pp-title { margin: 0; font: 600 1rem var(--f-display); }
+.page-pop .pp-title small { font: 400 0.78rem var(--f-sans); opacity: 0.65; margin-left: 0.4rem; }
+.page-pop .pp-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; font-size: 0.85rem; }
+.page-pop .pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.2rem; font-size: 0.82rem; }
+@keyframes popIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) { .manuscript { height: auto; min-height: 60vh; max-height: 75vh; } }
