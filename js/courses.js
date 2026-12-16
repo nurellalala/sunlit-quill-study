@@ -147,13 +147,13 @@ function coursePage(s, c) {
       </div>
 
       <section class="card-parchment cf-card cf-files">
-        <div class="row between wrap"><h3 class="sec-title sm">${icon('folder')} Files</h3>
-          <div class="row gap">
+        <div class="row between wrap cf-head"><h3 class="sec-title sm">${icon('folder')} Files</h3>
+          <div class="row gap cf-actions">${files.length > 1 ? sortControl() : ''}
             <label class="btn btn-sm btn-primary">${icon('upload')} Upload<input type="file" multiple data-a="upload" hidden></label>
             <button class="btn btn-sm" data-a="addLink">${icon('link')} Link</button>
             <button class="btn btn-sm btn-ghost" data-a="folder" data-id="${folder?.id || ''}" title="Open in Folders">${icon('open')}</button>
           </div></div>
-        <div class="row between wrap cf-sortrow"><p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>${files.length > 1 ? sortControl() : ''}</div>
+        <p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>
         <ul class="cf-list">${files.map((f) => {
           const t = typeOf(f);
           return `<li class="cf-row" data-a="open" data-id="${f.id}" tabindex="0" title="Open ${esc(f.name)}">

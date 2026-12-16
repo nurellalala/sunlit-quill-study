@@ -916,5 +916,6 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .file-sort .fs-dir:hover, .file-sort select:hover { background: rgba(var(--brass-rgb), 0.15); }
 .file-sort .fs-dir svg { width: 14px; height: 14px; }
 :root[data-mode='dark'] .file-sort { background: rgba(0, 0, 0, 0.2); }
-.cf-sortrow { align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
-.cf-sortrow .cf-hint { margin: 0; }
+.cf-head { align-items: center; gap: 0.6rem; }
+.cf-actions { align-items: center; }
+.cf-actions .file-sort { margin-right: 0.6rem; }
