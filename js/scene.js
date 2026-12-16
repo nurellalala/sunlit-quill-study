@@ -8,7 +8,7 @@ import * as audio from './audio.js';
 import * as timer from './timer.js';
 import { ART, CLOCK_FACE, STEAM } from './scene-art.js';
 import { bgKey, bgURL } from './background.js';
-import { currentSpots, ensureSpots } from './spots.js';
+import { currentSpots, ensureSpots, napSpots } from './spots.js';
 import { mountLaptop } from './laptop.js';
 import { toggleScratchpad } from './scratchpad.js';
 
@@ -226,29 +226,10 @@ function activate(el, fn) {
 }
 
 /* ---------- the cat: click it and it trots to another napping spot on the desk ---------- */
-const CAT_RATIO = 766 / 1142; // the cat picture's height / width
 const catKey = () => String(bgKey(getState().settings));
 
-/** Napping spots on the picture: its home spot first, then a few more on the desk. */
-function catSpots(sp) {
-  const home = sp.cat;
-  if (!home) return [];
-  if (!getState().settings.customBg) {
-    // the study desk, picked by hand: on the notes by the mug, on the open notebook, on the papers
-    // by the pens, on the book pile, on the green book by the clock, on the laptop keyboard
-    return [home, { x: 0.425, y: 0.775, w: 0.145 }, { x: 0.195, y: 0.7, w: 0.15 }, { x: 0.025, y: 0.665, w: 0.165 }, { x: 0.835, y: 0.735, w: 0.125 }, { x: 0.448, y: 0.648, w: 0.13 }];
-  }
-  // another picture: along the same edge of the desk, away from the laptop screen
-  const h = (w) => (w * CAT_RATIO * sp.iw) / sp.ih;
-  const xs = sp.screen ? sp.screen.map((p) => p[0]) : [], ys = sp.screen ? sp.screen.map((p) => p[1]) : [];
-  const clear = (s) => !xs.length || s.x + s.w < Math.min(...xs) || s.x > Math.max(...xs) || s.y + h(s.w) < Math.min(...ys) || s.y > Math.max(...ys);
-  const out = [home];
-  for (const f of [0.08, 0.3, 0.52, 0.74]) {
-    const s = { x: Math.min(1 - home.w, f), y: home.y, w: home.w };
-    if (clear(s) && out.every((o) => Math.abs(o.x - s.x) > home.w * 0.9)) out.push(s);
-  }
-  return out;
-}
+/** Napping spots on the picture: its home spot first, then the others (js/spots.js). */
+const catSpots = (sp) => napSpots(sp);
 function catIndex(sp) {
   const c = getState().settings.catSpot;
   return c && c.key === catKey() && c.i < catSpots(sp).length ? c.i : 0;
