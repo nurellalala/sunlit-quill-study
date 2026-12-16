@@ -3,7 +3,7 @@
    ========================================================================== */
 
 #view-music .seg button { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--on-glass-2); }
-#view-music .seg button.on { color: #2b1d16; }
+#view-music .seg button.on { color: var(--on-brass); }
 #view-music .seg svg { width: 15px; height: 15px; }
 
 /* focus music strip */
@@ -84,7 +84,7 @@
 .rec-play {
   position: absolute; z-index: 2; right: 8px; bottom: 8px;
   display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer;
-  background: var(--brass); color: #2b1d16; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  background: var(--brass); color: var(--on-brass); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
   opacity: 0; transition: opacity 0.2s, transform 0.2s;
 }
 .rec-play svg { width: 18px; height: 18px; }
@@ -173,7 +173,7 @@
 .np-text:has(.np-time:not(:empty)) strong { padding-right: 5.5rem; }
 .np-ctrl { display: flex; align-items: center; gap: 0.1rem; flex: none; }
 .np-ctrl .icon-btn { color: var(--on-glass); }
-.np-play { width: 40px; height: 40px; background: var(--brass); color: #2b1d16 !important; border-radius: 50%; }
+.np-play { width: 40px; height: 40px; background: var(--brass); color: var(--on-brass) !important; border-radius: 50%; }
 .np-opt { opacity: 0.55; position: relative; }
 .np-opt.on { opacity: 1; color: var(--accent-text) !important; }
 .np-rep b { position: absolute; right: 3px; bottom: 2px; font: 700 0.55rem var(--f-sans); }

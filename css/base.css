@@ -2,6 +2,7 @@
    Nurel’s Nook — design tokens, typography and shared components
    ========================================================================== */
 :root {
+  --on-brass: #2b1d16; /* text on brass-coloured buttons (white when a dark button colour is chosen) */
   --walnut-950: #140c09;
   --walnut-900: #1a110d;
   --walnut-800: #231712;
@@ -174,7 +175,7 @@ kbd { font: 600 0.75rem var(--f-sans); padding: 0.1rem 0.4rem; border-radius: 5p
 }
 .btn-primary {
   background: linear-gradient(180deg, var(--brass-2), var(--brass) 55%, var(--brass-shade));
-  color: #2b1d16; border-color: var(--brass-shade);
+  color: var(--on-brass); border-color: var(--brass-shade);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 6px 16px -8px rgba(var(--brass-rgb), 0.9);
   font-weight: 600;
 }
@@ -247,7 +248,7 @@ kbd { font: 600 0.75rem var(--f-sans); padding: 0.1rem 0.4rem; border-radius: 5p
 
 .seg { display: inline-flex; border: 1px solid rgba(var(--brass-rgb), 0.45); border-radius: 999px; padding: 3px; gap: 2px; }
 .seg button { border: 0; background: transparent; padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer; transition: all 0.2s; }
-.seg button.on { background: var(--brass); color: #2b1d16; font-weight: 600; }
+.seg button.on { background: var(--brass); color: var(--on-brass); font-weight: 600; }
 .seg.sm button { padding: 0.25rem 0.65rem; font-size: 0.74rem; }
 .card-parchment .seg { margin: 0.6rem 0; }
 
@@ -416,3 +417,9 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 .time-field .allday-note { display: none; margin: 0.55rem 0 0; }
 .time-field.all-day .time-range { display: none; }
 .time-field.all-day .allday-note { display: block; }
+
+/* Picking a colour: no blur or dimming over the desk, and the settings window fades
+   (or steps aside entirely for the screen dropper) so the whole picture can be sampled. */
+html.colour-picking .modal-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: background 0.2s; }
+html.colour-picking .modal-backdrop .modal { opacity: 0.12; transition: opacity 0.2s; }
+html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }

@@ -404,7 +404,8 @@ async function openSettings() {
         const custom = bc && !choices.some((c) => c.hex === bc);
         root.querySelector('.bc-row').innerHTML = `<button class="bc-auto ${bc ? '' : 'on'}" data-s="btnColor" data-v="" title="Follow the picture (or the app's own brass)">Auto</button>`
           + choices.map((c) => `<button class="bc ${c.pic ? 'pic' : ''} ${bc === c.hex ? 'on' : ''}" data-s="btnColor" data-v="${c.hex}" title="${c.label}" aria-label="${c.label}" aria-pressed="${bc === c.hex}" style="--c:${c.hex}"></button>`).join('')
-          + `<label class="bc bc-custom ${custom ? 'on' : ''}" title="Any colour" style="--c:${custom ? bc : 'conic-gradient(#e57373,#ffd54f,#81c784,#64b5f6,#ba68c8,#e57373)'}">${custom ? '' : '+'}<input type="color" data-s="btnColorPick" value="${bc || '#c9a25e'}"></label>`;
+          + `<label class="bc bc-custom ${custom ? 'on' : ''}" title="Any colour" style="--c:${custom ? bc : 'conic-gradient(#e57373,#ffd54f,#81c784,#64b5f6,#ba68c8,#e57373)'}">${custom ? '' : '+'}<input type="color" data-s="btnColorPick" value="${bc || '#c9a25e'}"></label>`
+          + ('EyeDropper' in window ? `<button class="btn btn-sm btn-ghost bc-drop" data-s="btnColorDrop" title="Pick a colour from the desk picture">${icon('dropper')} Pick from screen</button>` : '');
         root.querySelectorAll('[data-s="strength"]').forEach((b) => { b.classList.toggle('on', b.dataset.v === (st.themeStrength || 'rich')); b.disabled = !st.autoTheme; });
         const prev = root.querySelector('.bg-preview');
         const url = await bgURL(st);
@@ -412,6 +413,18 @@ async function openSettings() {
         prev.innerHTML = url ? `<img alt="Current background" src="${url}">` : '';
       };
       paintBg();
+      // While the colour picker is open, clear the blur and fade this window so the picker's
+      // dropper can see the desk (and the buttons behind show the colour as it changes).
+      const html = document.documentElement;
+      const endPick = () => html.classList.remove('colour-picking');
+      root.addEventListener('click', (e) => { if (e.target.matches('[data-s="btnColorPick"]')) html.classList.add('colour-picking'); });
+      root.addEventListener('focusout', (e) => { if (e.target.matches('[data-s="btnColorPick"]')) endPick(); });
+      root.addEventListener('change', (e) => { if (e.target.matches('[data-s="btnColorPick"]')) setTimeout(endPick, 150); });
+      if (!html.dataset.pickWired) {
+        html.dataset.pickWired = '1';
+        document.addEventListener('pointerdown', (e) => { if (!e.target.matches?.('[data-s="btnColorPick"]')) endPick(); }, { capture: true });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') endPick(); }, { capture: true });
+      }
       const paintGoogle = () => {
         const g = getState().settings.google || {};
         const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
@@ -499,6 +512,16 @@ async function openSettings() {
         if (k === 'spots') return openSpotEditor();
         if (k === 'textSize') { const v = +e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.textSize = v)); root.querySelectorAll('[data-s="textSize"]').forEach((b) => b.classList.toggle('on', +b.dataset.v === v)); }
         if (k === 'mode') { const v = e.target.closest('[data-s]').dataset.v; update((st) => (st.settings.mode = v)); root.querySelectorAll('[data-s="mode"]').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); }
+        if (k === 'btnColorDrop') {
+          // the settings window and its blur step aside while the dropper is out
+          document.documentElement.classList.add('colour-picking', 'hide-modal');
+          try {
+            const { sRGBHex } = await new window.EyeDropper().open();
+            if (sRGBHex) update((st) => (st.settings.buttonColor = sRGBHex.length === 7 ? sRGBHex : st.settings.buttonColor));
+          } catch { /* cancelled */ }
+          document.documentElement.classList.remove('colour-picking', 'hide-modal');
+          return;
+        }
         if (k === 'btnColor') update((st) => (st.settings.buttonColor = e.target.closest('[data-s]').dataset.v || null));
         if (k === 'strength') update((st) => (st.settings.themeStrength = e.target.closest('[data-s]').dataset.v));
         if (k === 'bgRemove') {

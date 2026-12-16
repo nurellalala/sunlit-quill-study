@@ -10,7 +10,7 @@ const VARS = [
   '--walnut-900-rgb', '--walnut-800-rgb', '--walnut-700-rgb',
   '--brass', '--brass-2', '--brass-deep', '--brass-shade', '--brass-glow', '--brass-ink', '--brass-rgb', '--brass-deep-rgb',
   '--emerald', '--emerald-deep', '--emerald-lite', '--verdigris', '--mint', '--emerald-rgb', '--verdigris-rgb', '--mint-rgb',
-  '--parchment', '--parchment-2', '--parchment-3', '--ink', '--ink-soft', '--mahogany',
+  '--parchment', '--parchment-2', '--parchment-3', '--ink', '--ink-soft', '--mahogany', '--on-brass', '--accent-text',
 ];
 export const THEME_V = 2;
 const STRENGTH = { soft: 0.85, rich: 1.2, vivid: 1.55 };
@@ -165,15 +165,21 @@ export function hslToHex(h, s, l) {
   return '#' + hslToRgb(h, s, l).map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** The button & highlight colours (the "brass" family) from one chosen colour. */
-export function buttonVars(hex) {
-  const { h, s } = hexToHsl(hex);
-  const S = clamp(s, 30, 90);
-  const hsl = (l, k = 1) => `hsl(${h} ${Math.round(S * k)}% ${l}%)`;
-  const rgb = (l, k = 1) => hslToRgb(h, S * k, l).join(', ');
+/** The button & highlight colours (the "brass" family) from one chosen colour, kept as light
+ *  or dark as it was picked; text on the buttons turns white when the colour is dark. */
+export function buttonVars(hex, mode = 'dark') {
+  const { h, s, l } = hexToHsl(hex);
+  const S = s < 8 ? s : clamp(s, 25, 95); // greys stay grey
+  const L = clamp(l, 18, 82);
+  const hsl = (x, k = 1) => `hsl(${h} ${Math.round(S * k)}% ${Math.round(clamp(x, 6, 96))}%)`;
+  const rgb = (x, k = 1) => hslToRgb(h, S * k, clamp(x, 6, 96)).join(', ');
   return {
-    '--brass': hsl(62), '--brass-2': hsl(76), '--brass-deep': hsl(36, 0.85), '--brass-shade': hsl(50),
-    '--brass-glow': hsl(84), '--brass-ink': hsl(26, 0.85), '--brass-rgb': rgb(62), '--brass-deep-rgb': rgb(36, 0.85),
+    '--brass': hsl(L), '--brass-2': hsl(L + 12), '--brass-shade': hsl(L - 10), '--brass-deep': hsl(L - 22, 0.85),
+    '--brass-glow': hsl(Math.max(L + 24, 80)), '--brass-ink': hsl(Math.min(L - 8, 30), 0.85),
+    '--brass-rgb': rgb(L), '--brass-deep-rgb': rgb(L - 22, 0.85),
+    '--on-brass': L < 55 ? '#fff' : '#2b1d16',
+    // headings and selected tabs: dark ink on light paper, a light tint on dark glass
+    '--accent-text': mode === 'light' ? hsl(Math.min(L - 4, 32), 0.9) : hsl(Math.max(L + 18, 70)),
   };
 }
 
@@ -181,7 +187,7 @@ export function applyTheme(t, strength, mode = 'dark', button = null) {
   const root = document.documentElement.style;
   VARS.forEach((v) => root.removeProperty(v));
   if (t) Object.entries(themeVars(t, strength, mode)).forEach(([k, v]) => root.setProperty(k, v));
-  if (button) Object.entries(buttonVars(button)).forEach(([k, v]) => root.setProperty(k, v));
+  if (button) Object.entries(buttonVars(button, mode)).forEach(([k, v]) => root.setProperty(k, v));
   const bar = t ? themeVars(t, strength, mode)['--walnut-800'] : mode === 'light' ? '#fbf6ee' : '#231712';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
 }
@@ -197,7 +203,7 @@ export function buttonChoices(t) {
 export function swatches(t, strength, button = null) {
   const v = t ? themeVars(t, strength, document.documentElement.dataset.mode) : { '--walnut-800': '#231712', '--brass': '#c9a25e', '--brass-2': '#e3c587', '--emerald': '#2f7d5e', '--verdigris': '#6cb89a', '--mint': '#9be0c3', '--mahogany': '#5a2e22', '--parchment': '#f6f0e4' };
   const app = ['--walnut-800', '--brass', '--brass-2', '--emerald', '--verdigris', '--mint', '--mahogany', '--parchment'].map((k) => `<i style="background:${v[k]}"></i>`).join('');
-  if (button) Object.assign(v, buttonVars(button));
+  if (button) Object.assign(v, buttonVars(button, document.documentElement.dataset.mode));
   const pic = (t?.palette || []).map((c) => `<i class="pic" title="From your picture" style="background:hsl(${c.h} ${c.s}% ${clamp(c.l, 25, 75)}%)"></i>`).join('');
   return app + (pic ? `<span class="sw-sep" title="Colours found in the picture"></span>${pic}` : '');
 }
