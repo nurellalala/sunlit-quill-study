@@ -34,10 +34,29 @@ export const CLOCK_FACE = `
   <g class="clock-hand"><circle cx="100" cy="14" r="7.5" fill="#f29bb0" stroke="#fff" stroke-width="2.5"/></g>
 </svg>`;
 
+// Soft wisps that drift up over the steam painted on the cup: wide, blurred strokes that fade
+// toward the top, bent by a slowly changing turbulence so they curl like real steam.
 export const STEAM = `
-<svg viewBox="0 0 100 90" class="steam" aria-hidden="true">
-  <path class="s1" d="M30 88 C22 72 38 62 30 46 C24 34 34 24 30 10" />
-  <path class="s2" d="M50 86 C44 70 58 60 50 44 C44 32 54 22 50 8" />
-  <path class="s3" d="M70 88 C64 72 78 62 70 46 C64 34 74 24 70 10" />
+<svg viewBox="0 0 60 90" class="steam" aria-hidden="true">
+  <defs>
+    <linearGradient id="steam-fade" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.18" stop-color="#fff" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#fff" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="steam-curl" x="-60%" y="-20%" width="220%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035 0.05" numOctaves="2" seed="4">
+        <animate attributeName="baseFrequency" dur="14s" values="0.035 0.05;0.045 0.035;0.035 0.05" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" scale="14"/>
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+  </defs>
+  <g filter="url(#steam-curl)" stroke="url(#steam-fade)" fill="none" stroke-linecap="round">
+    <path class="s1" stroke-width="7" d="M30 88 C24 72 36 62 30 48 C25 36 34 26 31 10" />
+    <path class="s2" stroke-width="5" d="M36 86 C32 72 42 60 37 46 C33 34 40 24 38 6" />
+    <path class="s3" stroke-width="6" d="M24 88 C20 74 30 64 26 50 C22 40 28 30 25 14" />
+  </g>
 </svg>`;
 
