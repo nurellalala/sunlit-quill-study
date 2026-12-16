@@ -6,7 +6,9 @@ const PRECACHE = __PRECACHE__;
 const CACHE = `nook-${VERSION}`;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', ...PRECACHE])).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own short-term cache, so a new version never saves an old
+  // copy of a file (that is how an old app icon could end up in a fresh install)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', ...PRECACHE].map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
