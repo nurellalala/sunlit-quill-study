@@ -7,6 +7,16 @@ export const ART = {
   scene: new URL('../assets/bg/study-desk.webp', import.meta.url).href,
   catSleep: new URL('../assets/desk/cat-sleep.webp', import.meta.url).href,
   catAwake: new URL('../assets/desk/cat-awake.webp', import.meta.url).href,
+  // the cat on the move (walk frames face right; scene.js mirrors them to walk left)
+  catPoses: {
+    walk1: new URL('../assets/desk/cat-walk1.webp', import.meta.url).href,
+    walk2: new URL('../assets/desk/cat-walk2.webp', import.meta.url).href,
+    walk3: new URL('../assets/desk/cat-walk3.webp', import.meta.url).href,
+    walk4: new URL('../assets/desk/cat-walk4.webp', import.meta.url).href,
+    stand: new URL('../assets/desk/cat-stand.webp', import.meta.url).href,
+    stretch: new URL('../assets/desk/cat-stretch.webp', import.meta.url).href,
+    sit: new URL('../assets/desk/cat-sit.webp', import.meta.url).href,
+  },
 };
 
 // Timer face drawn over the blank clock dial. Geometry (centre 100,100; ring r=86) is used by scene.js.

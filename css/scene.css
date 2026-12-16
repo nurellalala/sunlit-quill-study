@@ -77,17 +77,22 @@ body[data-lamp='off'] .scene-vignette { background: radial-gradient(120% 95% at 
 .cat-awake { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s; }
 .desk-cat.pet .cat-awake { opacity: 1; }
 .desk-cat.pet .cat-breath { animation: nuzzle 1.2s var(--ease), breathe 3.8s 1.2s ease-in-out infinite; }
-/* walking: wakes and stretches up, trots in little hops leaning the way it goes, then settles */
-.desk-cat.waking .cat-breath { animation: catStand 0.48s var(--ease) forwards; }
-.desk-cat.walking .cat-breath { animation: catTrot 0.3s ease-in-out infinite; }
-.desk-cat.settle .cat-breath { animation: catSettle 0.7s var(--ease), breathe 3.8s 0.7s ease-in-out infinite; }
-.desk-cat.walking, .desk-cat.waking { pointer-events: none; }
-.desk-cat.walking .zzz, .desk-cat.waking .zzz, .desk-cat.settle .zzz { animation: none; opacity: 0; }
-@keyframes catStand { 60% { transform: scale(0.96, 1.08) translateY(-3%); } 100% { transform: scale(0.98, 1.05) translateY(-2%); } }
-@keyframes catTrot {
-  0%, 100% { transform: translateY(-2%) rotate(calc(var(--dir, 1) * 2deg)) scale(1.02, 0.99); }
-  50% { transform: translateY(-9%) rotate(calc(var(--dir, 1) * -2deg)) scale(0.98, 1.04); }
-}
+/* on the move: the curled-up pictures hide and a pose (stretch, stand, walk1–4, sit) shows instead.
+   Poses stand on the bottom edge of the curled cat, centred; widths keep every pose at the same scale. */
+.cat-poses { position: absolute; inset: 0; pointer-events: none; transform: scaleX(var(--dir, 1)); }
+.cp { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); height: auto; opacity: 0; pointer-events: none; }
+.cp-walk1, .cp-walk2, .cp-walk3, .cp-walk4 { width: 86%; }
+.cp-stand { width: 87.5%; }
+.cp-stretch { width: 97.3%; }
+.cp-sit { width: 55.6%; }
+.desk-cat[data-pose] .cat-breath { opacity: 0; animation: none; }
+.desk-cat[data-pose="walk1"] .cp-walk1, .desk-cat[data-pose="walk2"] .cp-walk2, .desk-cat[data-pose="walk3"] .cp-walk3, .desk-cat[data-pose="walk4"] .cp-walk4,
+.desk-cat[data-pose="stand"] .cp-stand, .desk-cat[data-pose="stretch"] .cp-stretch, .desk-cat[data-pose="sit"] .cp-sit { opacity: 1; }
+.desk-cat[data-pose="sit"] .cat-poses { transform: none; } /* sitting faces you either way */
+.desk-cat.walking .cat-poses { animation: catBob 0.28s ease-in-out infinite; }
+.desk-cat.busy { pointer-events: none; }
+.desk-cat.busy .zzz, .desk-cat.settle .zzz { animation: none; opacity: 0; }
+@keyframes catBob { 50% { translate: 0 -2%; } }
 @keyframes catSettle { 0% { transform: scale(0.98, 1.05) translateY(-2%); } 45% { transform: scale(1.05, 0.94); } 75% { transform: scale(0.99, 1.02); } 100% { transform: none; } }
 @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.035); } }
 @keyframes nuzzle { 40% { transform: rotate(-2deg) translateY(-4px); } 70% { transform: rotate(1deg); } }

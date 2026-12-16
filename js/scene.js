@@ -28,6 +28,7 @@ export function initScene(root) {
       <div class="prop notebook" id="notebook" role="button" tabindex="0" aria-label="Open the quick-note scratchpad"></div>
       <div class="prop desk-cat" id="deskCat" role="button" tabindex="0" aria-label="Pet the sleeping cat">
         <div class="cat-breath">${img(ART.catSleep, 'cat-sleep')}${img(ART.catAwake, 'cat-awake')}</div>
+        <div class="cat-poses" aria-hidden="true">${Object.entries(ART.catPoses).map(([k, u]) => `<img class="cp cp-${k}" src="${u}" alt="" draggable="false">`).join('')}</div>
         <span class="zzz z1">z</span><span class="zzz z2">z</span>
       </div>
     </div>
@@ -252,43 +253,61 @@ function catIndex(sp) {
   return c && c.key === catKey() && c.i < catSpots(sp).length ? c.i : 0;
 }
 
-let catBusy = false, catSleep;
-const catLines = ['mrrp ♥', '*stretches*', 'brb, new nap spot', '*pitter patter*', 'this looks comfy…', 'purrrr…'];
+let catBusy = false;
+const catLines = ['mrrp ♥', '*big yawn*', 'brb, new nap spot', '*pitter patter*', '*stretches*', 'mrow?'];
+const sitLines = ['this looks comfy…', 'purrrr…', '*slow blink*', 'mine now.', '…5 more minutes'];
 let catLine = 0;
-function walkCat(cat) {
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Click the cat: it wakes, yawns and stretches, stands, walks to another napping spot, sits a moment and curls up again. */
+async function walkCat(cat) {
   const sp = shownSpots;
   const list = sp ? catSpots(sp) : [];
   if (catBusy || list.length < 2) return;
   catBusy = true;
-  clearTimeout(catSleep);
   const cur = catIndex(sp);
   const others = list.map((_, i) => i).filter((i) => i !== cur);
   const next = others[Math.floor(Math.random() * others.length)];
   const from = list[cur], to = list[next];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  cat.style.setProperty('--dir', to.x >= from.x ? 1 : -1);
-  cat.classList.remove('settle');
-  cat.classList.add('pet', 'waking');
-  bubble(cat, catLines[catLine++ % catLines.length]);
+  const pose = (p) => { if (p) cat.dataset.pose = p; else delete cat.dataset.pose; };
   const pctv = (v) => `${v * 100}%`;
-  setTimeout(() => {
-    cat.classList.remove('waking');
-    cat.classList.add('walking');
-    const dist = Math.hypot(to.x - from.x, (to.y - from.y) * 0.56);
-    const anim = cat.animate(
-      [{ left: pctv(from.x), top: pctv(from.y), width: pctv(from.w) }, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) }],
-      { duration: reduce ? 1 : Math.max(1300, dist * 4200), easing: 'ease-in-out', fill: 'forwards' });
-    anim.onfinish = () => {
-      Object.assign(cat.style, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) });
-      anim.cancel();
-      cat.classList.remove('walking');
-      cat.classList.add('settle');
-      update((s) => (s.settings.catSpot = { key: catKey(), i: next }), { silent: true });
-      audio.purr();
-      catBusy = false;
-      catSleep = setTimeout(() => cat.classList.remove('pet', 'settle'), 2400); // curls up and dozes off again
-    };
-  }, reduce ? 0 : 480);
+  cat.classList.remove('settle');
+  cat.classList.add('pet', 'busy');
+  cat.style.setProperty('--dir', to.x >= from.x ? 1 : -1);
+  bubble(cat, catLines[catLine++ % catLines.length]);
+  if (!reduce) {
+    await wait(380);
+    pose('stretch'); await wait(950);
+    pose('stand'); await wait(260);
+  }
+  // walk: slide across the desk while the four walk frames take turns
+  cat.classList.add('walking');
+  const dist = Math.hypot(to.x - from.x, (to.y - from.y) * 0.56);
+  const dur = reduce ? 1 : Math.max(1400, dist * 5200);
+  let f = 0;
+  pose('walk1');
+  const stepper = setInterval(() => pose(`walk${(++f % 4) + 1}`), 140);
+  const anim = cat.animate(
+    [{ left: pctv(from.x), top: pctv(from.y), width: pctv(from.w) }, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) }],
+    { duration: dur, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+  await anim.finished.catch(() => {});
+  clearInterval(stepper);
+  Object.assign(cat.style, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) });
+  anim.cancel();
+  cat.classList.remove('walking');
+  update((s) => (s.settings.catSpot = { key: catKey(), i: next }), { silent: true });
+  // arrive: stop, sit and purr, then curl up and doze off
+  if (!reduce) { pose('stand'); await wait(220); pose('sit'); }
+  audio.purr();
+  bubble(cat, sitLines[catLine % sitLines.length]);
+  if (!reduce) await wait(1700);
+  pose(null);
+  cat.classList.add('settle');
+  cat.classList.remove('busy');
+  catBusy = false;
+  await wait(2200);
+  if (!catBusy) cat.classList.remove('pet', 'settle');
 }
 
 export function cycleLamp() {
