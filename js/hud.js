@@ -350,6 +350,7 @@ async function openSettings() {
       <section class="set-sec google-sec">
         <h3>Google Calendar &amp; Drive</h3>
         <p class="muted small">Copy your dates to Google Calendar (with their reminders), see your Google events here, and keep backups in Google Drive. Calendar and Drive connect separately, so each can use a <strong>different Google account</strong>.</p>
+        ${location.protocol === 'file:' ? `<p class="g-file small">${icon('alert')}<span>You’re using the desktop file, and Google doesn’t allow sign-in from a file. To connect Calendar or Drive, open the web version: <a href="https://nurellalala.github.io/sunlit-quill-study/" target="_blank" rel="noopener">nurellalala.github.io/sunlit-quill-study</a>. Here you can still use <em>Import from Google Calendar</em> and <em>Export backup</em>.</span></p>` : ''}
         <div class="g-rows" aria-live="polite"></div>
         <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
         <p class="muted small">While the app is open, today’s backup goes to your connected Drive account. Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Back up now</em> button.</p>

@@ -30,6 +30,7 @@ const setCfg = (patch, silent = false) => update((s) => { s.settings.google = { 
 export const isConnected = (kind) => !!tokens[kind] && tokens[kind].expires > Date.now() + 60_000;
 // nurel's nook's own Client ID, so no browser needs it pasted. Not a secret: Google only accepts it
 // from the origins and test users set in its Google Cloud project. A Client ID in Settings overrides it.
+export const WEB_URL = 'https://nurellalala.github.io/sunlit-quill-study/';
 export const DEFAULT_CLIENT_ID = '357237151584-7nkfij1ck1ibq5e5igh4bg5u3k5m5kdv.apps.googleusercontent.com';
 export const clientId = () => (cfg().clientId || '').trim() || DEFAULT_CLIENT_ID;
 /** The Google account a service was last connected with (shown in Settings). */
@@ -53,6 +54,7 @@ function loadGis() {
  * different account can be used; otherwise it reuses the account this service used last time.
  */
 export async function connect(kind, { chooseAccount = false } = {}) {
+  if (location.protocol === 'file:') throw new Error(`Google doesn’t allow signing in from a file on your computer (it answers “Access blocked: invalid_request”). Open the web version instead: ${WEB_URL}`);
   const id = clientId();
   if (!id) throw new Error('Paste your Google OAuth Client ID first (see the steps under it).');
   await loadGis();
