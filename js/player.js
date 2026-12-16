@@ -6,6 +6,7 @@ import { getState, update, byId } from './store.js';
 import { blobURL } from './db.js';
 import { toEmbed } from './embed.js';
 import { toast } from './ui.js';
+import { usePlayer } from './spotify.js';
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -39,7 +40,7 @@ function saveNow() {
   try {
     if (!st.plId && !st.embed) { localStorage.removeItem(NOW_KEY); return; }
     const time = st.embed ? ctl?.time?.() || st.embed.startAt || 0 : audio.currentTime || seekTo || 0;
-    const { autoplay, n, startAt, ...embed } = st.embed || {};
+    const { autoplay, n, startAt, sdk, ...embed } = st.embed || {};
     localStorage.setItem(NOW_KEY, JSON.stringify({ plId: st.plId, order: st.order, pos: st.pos, startedBy: st.startedBy, embed: st.embed ? embed : null, time: Math.floor(time) }));
   } catch { /* storage full or blocked */ }
 }
@@ -68,7 +69,7 @@ export async function restoreNow() {
       } else {
         const emb = toEmbed(track.url);
         if (!emb) return;
-        st.embed = { ...emb, url: track.url, title: track.title, plId: p.id, autoplay: false, startAt: saved.time || 0, n: Date.now() };
+        st.embed = { ...emb, url: track.url, title: track.title, plId: p.id, autoplay: false, startAt: saved.time || 0, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) };
       }
     } else if (saved.embed) {
       Object.assign(st, { plId: saved.plId, order: [], pos: 0, embed: { ...saved.embed, autoplay: false, startAt: saved.time || 0, n: Date.now() } });
@@ -148,7 +149,7 @@ async function loadCurrent(autoplay) {
   // a link: embed it if we can, otherwise open it in a new tab
   stopAudio();
   const emb = toEmbed(track.url);
-  if (emb) { ctl = null; st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id, autoplay: true, n: Date.now() }; st.playing = false; }
+  if (emb) { ctl = null; st.embed = { ...emb, url: track.url, title: track.title, plId: playlist.id, autoplay: true, n: Date.now(), ...(emb.kind.startsWith('spotify') && usePlayer() ? { sdk: true } : {}) }; st.playing = false; }
   else { window.open(track.url, '_blank', 'noopener'); st.playing = false; }
   emit();
 }

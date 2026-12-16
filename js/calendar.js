@@ -10,7 +10,7 @@ const tSpan = (x) => (x.time ? (x.endTime && x.endTime !== x.time ? `${tShort(x.
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
 import { currentSemester } from './semesters.js';
-import { hijri, hijriRange, hijriLabel, hijriSupported, hijriOn, hijriAdjust } from './hijri.js';
+import { hijri, hijriRange, hijriLabel, hijriSupported, hijriOn, hijriAdjust, islamicDay } from './hijri.js';
 import { navigate, current } from './router.js';
 import { enableNotifications, disableNotifications, notifPermission, checkReminders } from './reminders.js';
 
@@ -66,7 +66,8 @@ function itemsOn(date) {
   const s = getState();
   const evs = s.events.filter((e) => e.date === date && !isMulti(e)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const tasks = s.tasks.filter((t) => t.due === date);
-  return { evs, tasks, gevs: googleOn(date) };
+  const gevs = googleOn(date);
+  return { evs, tasks, gevs, iday: islamicDay(date, gevs.map((g) => g.title)) };
 }
 
 export function render() {
@@ -99,7 +100,7 @@ export function render() {
     </div>
     <div class="cal-layout">
       <div class="cal-main card-parchment">${ui.mode === 'month' ? month() : week()}
-        <div class="legend">${Object.entries(CATEGORIES).map(([, c]) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('')}<span><i class="task-dot"></i>Course task</span>${s.googleEvents?.length ? (s.googleCalendars?.length ? s.googleCalendars : [{ name: 'Google Calendar', color: '#4285f4' }]).map((c) => `<span class="g-leg"><i style="background:${esc(c.color)}"></i>${esc(c.name)}</span>`).join('') : ''}</div>
+        <div class="legend">${Object.entries(CATEGORIES).map(([, c]) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('')}<span><i class="task-dot"></i>Course task</span>${s.googleEvents?.length ? (s.googleCalendars?.length ? s.googleCalendars : [{ name: 'Google Calendar', color: '#4285f4' }]).map((c) => `<span class="g-leg"><i style="background:${esc(c.color)}"></i>${esc(c.name)}</span>`).join('') : ''}${hijriOn() ? `<span><i style="background:${ISLAMIC}"></i>Islamic days</span>` : ''}</div>
       </div>
       <div class="cal-side">
         ${agenda()}
@@ -109,8 +110,9 @@ export function render() {
     <p class="cal-courses-link small muted">${icon('cap')} Course tasks, exams and files are in <button class="link-btn" data-a="goCourses">Courses</button>.</p>`;
 }
 
+const ISLAMIC = '#2e8b6a';
 function cell(date, outside, row) {
-  const { evs, tasks, gevs } = itemsOn(date);
+  const { evs, tasks, gevs, iday } = itemsOn(date);
   const here = row.items.filter((it) => covers(it, date));
   const lanes = Array.from({ length: row.lanes }, (_, l) => {
     const it = here.find((x) => x.lane === l);
@@ -118,6 +120,7 @@ function cell(date, outside, row) {
   }).join('');
   const hiddenSpans = here.filter((it) => it.lane >= row.lanes).length;
   const all = [
+    ...(iday ? [`<span class="pill iday" style="--c:${ISLAMIC}" title="${esc(iday.name)} · ${esc(hijriLabel(date))}">☾ ${esc(iday.name)}</span>`] : []),
     ...gevs.map((g) => `<span class="pill gev" style="--c:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}">${g.time ? `<b>${tSpan(g)}</b> ` : ''}${esc(g.title)}</span>`),
     ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${tSpan(e)}</b> ` : ''}${esc(e.title)}</span>`),
     ...tasks.map((t) => `<span class="pill task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}">☐ ${esc(t.title)}</span>`),
@@ -166,7 +169,7 @@ function week() {
   const lanes = items.reduce((m, it) => Math.max(m, it.lane + 1), 0);
   return `<div class="week-grid">${Array.from({ length: 7 }, (_, i) => {
     const d = ymd(addDays(start, i));
-    const { evs, tasks, gevs } = itemsOn(d);
+    const { evs, tasks, gevs, iday } = itemsOn(d);
     const here = items.filter((it) => covers(it, d));
     const spans = Array.from({ length: lanes }, (_, l) => { const it = here.find((x) => x.lane === l); return it ? spanPiece(it, d, { rowStart, rowEnd, cls: 'wev' }) : '<span class="wspan-gap"></span>'; }).join('');
     return `<div class="wcol ${d === todayStr() ? 'today' : ''} ${d === ui.selected ? 'selected' : ''}">
@@ -175,6 +178,7 @@ function week() {
         ${lanes ? `<div class="wspans">${spans}</div>` : ''}
         ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color}" data-a="edit" data-id="${e.id}">
           ${e.time ? `<small>${fmtTimeRange(e.time, e.endTime)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
+        ${iday ? `<div class="wev iday" style="--c:${ISLAMIC}"><span>☾ ${esc(iday.name)}</span></div>` : ''}
         ${gevs.map((g) => `<a class="wev gev" style="--c:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTimeRange(g.time, g.endTime)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
         ${tasks.map((t) => `<div class="wev task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}"><span>☐ ${esc(t.title)}</span></div>`).join('')}
         <button class="wadd" data-a="add" data-d="${d}" aria-label="Add on ${fmtDate(d)}">${icon('plus')}</button>
@@ -183,12 +187,13 @@ function week() {
 }
 
 function agenda() {
-  const { evs, tasks, gevs } = itemsOn(ui.selected);
+  const { evs, tasks, gevs, iday } = itemsOn(ui.selected);
   const multi = spanItems(ui.selected, ui.selected);
   return `<section class="card-parchment agenda">
     <div class="row between"><h3>${fmtDate(ui.selected, { weekday: 'long', month: 'long', day: 'numeric' })}${hijriOn() ? `<small class="hj-ag">${esc(hijriLabel(ui.selected))}</small>` : ''}</h3>
       <button class="btn btn-sm" data-a="add" data-d="${ui.selected}">${icon('plus')} Add</button></div>
     <ul class="agenda-list">
+      ${iday ? `<li class="iday-row"><span class="g-badge" style="background:${ISLAMIC}">☾</span><div class="ag-main"><strong>${esc(iday.name)}</strong><small>${esc(hijriLabel(ui.selected))}</small></div></li>` : ''}
       ${multi.map((it) => {
         const e = it.kind === 'ev' ? byId('events', it.id) : null;
         const when = `${rangeLabel({ date: it.date, endDate: it.end })} · day ${dayCount(it.date, ui.selected)} of ${dayCount(it.date, it.end)}`;
@@ -210,7 +215,7 @@ function agenda() {
         <div class="ag-main"><strong>${esc(t.title)}</strong><small>Task · ${esc(byId('courses', t.courseId)?.name || '')}</small></div></li>`).join('')}
       ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" style="background:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}">G</span>
         <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTimeRange(g.time, g.endTime) + ' · ' : ''}${esc(g.cal || 'Google Calendar')}</small></a></li>`).join('')}
-      ${!evs.length && !tasks.length && !gevs.length && !multi.length ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
+      ${!evs.length && !tasks.length && !gevs.length && !multi.length && !iday ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
     </ul>
   </section>`;
 }

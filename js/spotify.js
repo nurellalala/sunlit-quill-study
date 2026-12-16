@@ -7,6 +7,9 @@ import { uid } from './util.js';
 const TOKEN_KEY = 'nurels-nook:spotify-token';
 const PENDING_KEY = 'nurels-nook:spotify-pending';
 const SCOPES = 'playlist-read-private playlist-read-collaborative';
+// for the full player inside the app (Spotify Premium): plays full songs and keeps going in a background tab
+const PLAYER_SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+const SDK_FAIL_KEY = 'nurels-nook:spotify-player-off';
 
 export const redirectUri = () => (location.protocol === 'file:' ? WEB_URL : location.origin + location.pathname);
 export const spotifyClientId = () => (getState().settings.spotify?.clientId || '').trim();
@@ -15,7 +18,7 @@ export const setSpotifyClientId = (id) => update((s) => { s.settings.spotify = {
 const readToken = () => { try { return JSON.parse(localStorage.getItem(TOKEN_KEY)) || null; } catch { return null; } };
 const saveToken = (j) => {
   const old = readToken();
-  localStorage.setItem(TOKEN_KEY, JSON.stringify({ access: j.access_token, refresh: j.refresh_token || old?.refresh, expires: Date.now() + (j.expires_in || 3600) * 1000 }));
+  localStorage.setItem(TOKEN_KEY, JSON.stringify({ access: j.access_token, refresh: j.refresh_token || old?.refresh, expires: Date.now() + (j.expires_in || 3600) * 1000, scope: j.scope || old?.scope || '' }));
 };
 export const spotifyConnected = () => !!readToken()?.refresh || (readToken()?.expires || 0) > Date.now();
 export const spotifyDisconnect = () => localStorage.removeItem(TOKEN_KEY);
@@ -23,7 +26,7 @@ export const spotifyDisconnect = () => localStorage.removeItem(TOKEN_KEY);
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 /** Leaves the page for Spotify's sign-in; `after` ({do, pl}) runs when it comes back. */
-export async function spotifyConnect(after) {
+export async function spotifyConnect(after, { player = false } = {}) {
   if (location.protocol === 'file:') throw new Error(`Spotify sign-in needs the web version: ${WEB_URL}`);
   const id = spotifyClientId();
   if (!id) throw new Error('Add your Spotify Client ID first.');
@@ -31,7 +34,9 @@ export async function spotifyConnect(after) {
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
   localStorage.setItem(PENDING_KEY, JSON.stringify({ verifier, state, hash: location.hash, after }));
-  const q = new URLSearchParams({ response_type: 'code', client_id: id, scope: SCOPES, redirect_uri: redirectUri(), code_challenge_method: 'S256', code_challenge: challenge, state });
+  if (player) localStorage.removeItem(SDK_FAIL_KEY);
+  const wantPlayer = player || hasPlayerScopes();
+  const q = new URLSearchParams({ response_type: 'code', client_id: id, scope: wantPlayer ? `${SCOPES} ${PLAYER_SCOPES}` : SCOPES, redirect_uri: redirectUri(), code_challenge_method: 'S256', code_challenge: challenge, state });
   location.assign(`https://accounts.spotify.com/authorize?${q}`);
 }
 
@@ -133,4 +138,45 @@ export async function importPlaylist(plId, url) {
     }
   });
   return added;
+}
+
+/* ---------------- the full Spotify player inside the app (Web Playback SDK, needs Premium) ---------------- */
+export const hasPlayerScopes = () => /\bstreaming\b/.test(readToken()?.scope || '');
+export const playerOffReason = () => localStorage.getItem(SDK_FAIL_KEY) || '';
+/** True when Spotify songs should play through the app's own Spotify player instead of the embed. */
+export const usePlayer = () => location.protocol !== 'file:' && !!spotifyClientId() && spotifyConnected() && hasPlayerScopes() && !playerOffReason();
+
+let sdk = null;
+/** The app's own Spotify player: { player, deviceId }. Rejects when it can't be used (no Premium, unsupported browser). */
+export function spotifyPlayer() {
+  return (sdk ||= new Promise((resolve, reject) => {
+    const fail = (why, msg) => { localStorage.setItem(SDK_FAIL_KEY, why); sdk = null; reject(new Error(msg)); };
+    const start = () => {
+      const player = new window.Spotify.Player({ name: 'nurel’s nook', volume: 0.8, getOAuthToken: (cb) => accessToken().then((t) => cb(t || '')) });
+      player.addListener('ready', ({ device_id }) => resolve({ player, deviceId: device_id }));
+      player.addListener('account_error', () => fail('premium', 'The full Spotify player needs Spotify Premium, so songs play in the small Spotify player instead.'));
+      player.addListener('initialization_error', ({ message }) => fail('browser', `This browser can’t run the full Spotify player (${message}), so songs play in the small Spotify player instead.`));
+      player.addListener('authentication_error', () => { sdk = null; reject(Object.assign(new Error('Sign in to Spotify again.'), { needsLogin: true })); });
+      player.connect().then((ok) => { if (!ok) { sdk = null; reject(new Error('The Spotify player could not start.')); } });
+      setTimeout(() => { sdk = null; reject(new Error('The Spotify player took too long to start.')); }, 15000);
+    };
+    if (window.Spotify?.Player) return start();
+    window.onSpotifyWebPlaybackSDKReady = start;
+    const sc = document.createElement('script');
+    sc.src = 'https://sdk.scdn.co/spotify-player.js';
+    sc.onerror = () => { sdk = null; reject(new Error('Could not load the Spotify player (offline?).')); };
+    document.head.append(sc);
+  }));
+}
+
+/** Plays one song on the app's own player, from `ms` milliseconds. */
+export async function playOnPlayer(deviceId, trackId, ms = 0) {
+  const tok = await accessToken();
+  if (!tok) throw Object.assign(new Error('Sign in to Spotify first.'), { needsLogin: true });
+  const r = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${encodeURIComponent(deviceId)}`, {
+    method: 'PUT', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uris: [`spotify:track:${trackId}`], position_ms: Math.max(0, Math.floor(ms)) }),
+  });
+  if (r.status === 403) { localStorage.setItem(SDK_FAIL_KEY, 'premium'); throw new Error('Spotify only lets Premium accounts play full songs here, so songs play in the small Spotify player instead.'); }
+  if (!r.ok && r.status !== 202 && r.status !== 204) throw new Error(`Spotify answered ${r.status}`);
 }

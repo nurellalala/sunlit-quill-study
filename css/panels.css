@@ -858,3 +858,4 @@ a.wev.gev { text-decoration: none; color: inherit; }
 :root:not([data-mode='light']) .day .hj { color: var(--brass-2); }
 .hj-w { display: block; font: 500 0.66rem var(--f-sans); opacity: 0.75; }
 .hj-ag { display: block; font: 500 0.75rem var(--f-sans); opacity: 0.75; margin-top: 0.1rem; }
+.pill.iday, .wev.iday { font-weight: 600; }

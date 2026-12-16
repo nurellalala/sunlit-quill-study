@@ -10,7 +10,7 @@ import { putBlob, delBlob } from './db.js';
 import { current, navigate } from './router.js';
 import { toEmbed, coverHTML, hydrateCovers } from './embed.js';
 import * as player from './player.js';
-import { spotifyClientId, setSpotifyClientId, spotifyConnected, spotifyConnect, spotifyDisconnect, fillArtists, importPlaylist, redirectUri } from './spotify.js';
+import { spotifyClientId, setSpotifyClientId, spotifyConnected, spotifyConnect, spotifyDisconnect, fillArtists, importPlaylist, redirectUri, usePlayer, hasPlayerScopes, playerOffReason } from './spotify.js';
 
 export { toEmbed };
 let root;
@@ -25,6 +25,7 @@ export function mountMusic(el) {
   el.addEventListener('submit', onSubmit);
   el.addEventListener('pointerdown', onGrip);
   el.addEventListener('paste', onPaste);
+  addEventListener('nook:spotify-player', () => { if (current().view === 'music') render(); });
   subscribe(() => isActive() && render());
   // repaint only when the song or play/pause changes (not on every second of progress)
   player.onPlayer((s) => {
@@ -158,6 +159,7 @@ function detail(p) {
           <button class="icon-btn" data-a="delPl" data-id="${p.id}" title="Delete" aria-label="Delete playlist">${icon('trash')}</button>
           ${p.hasCover ? `<button class="link-btn" data-a="rmCover" data-id="${p.id}">Remove cover</button>` : ''}
         </div>
+        ${bgNote(p)}
       </div>
     </header>
     
@@ -318,6 +320,7 @@ async function onClick(e) {
       return player.playlistChanged(p.id);
     }
     case 'spArtists': return runSpotify({ do: 'artists', pl: p.id });
+    case 'spPlayer': return runSpotify({ do: 'player', pl: p.id });
     case 'spImport': return runSpotify({ do: 'import', pl: p.id });
     case 'editTrack': return editTrack(p, id);
     case 'retryNames': titleFailedAt.clear(); return fetchTitles(p, { tell: true });
@@ -381,6 +384,14 @@ function pasteSongs(form) {
   fetchTitles(p);
 }
 
+/* Spotify songs in the small embedded player can stall in a background tab; the full player (Premium) doesn't. */
+function bgNote(p) {
+  if (location.protocol === 'file:' || !p.tracks.some((t) => /open\.spotify\.com\/track\//.test(t.url || ''))) return '';
+  if (usePlayer()) return `<p class="muted small sp-bg">${icon('check')} Spotify songs play through the full Spotify player in this tab, and keep going in the background.</p>`;
+  if (playerOffReason() === 'premium') return `<p class="muted small sp-bg">Without Spotify Premium, songs play in the small Spotify player, which may wait until you come back to this tab before starting the next song.${p.embedUrl ? ' <em>Play Spotify playlist</em> keeps going in the background.' : ''}</p>`;
+  return `<p class="muted small sp-bg">Music stops between songs when you’re in another tab? <button class="link-btn" data-a="spPlayer">Use the full Spotify player</button> (needs Spotify Premium).</p>`;
+}
+
 const isSpotifyTrack = (t) => /open\.spotify\.com\/track\//.test(t.url || '');
 function namesNote(p) {
   const noName = p.tracks.some((t) => t.needsTitle && /^Song \d+$/.test(t.title));
@@ -398,6 +409,11 @@ export async function runSpotify(job) {
   const p = byId('playlists', job.pl);
   if (!p) return;
   if (!spotifyClientId()) return spotifySetup(job);
+  if (job.do === 'player') {
+    if (!spotifyConnected() || !hasPlayerScopes() || playerOffReason()) return spotifyConnect(job, { player: true }).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
+    toast('The full Spotify player is on. Press Play all: songs keep going while you’re in other tabs.', { kind: 'success', timeout: 6000 });
+    return render();
+  }
   if (!spotifyConnected()) return spotifyConnect(job).catch((e) => toast(e.message, { kind: 'error', timeout: 7000 }));
   const t = toast(job.do === 'import' ? 'Bringing in the playlist’s songs from Spotify…' : 'Asking Spotify for the artists…', { timeout: 20000 });
   try {

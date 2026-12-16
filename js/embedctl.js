@@ -2,6 +2,9 @@
 // player script: so focus music and the now-playing bar can press play and pause for you.
 // Needs the internet (the scripts come from the services). If a script can't load, the player is
 // shown as a plain embed you control with its own buttons.
+import { spotifyPlayer, playOnPlayer } from './spotify.js';
+import { toast } from './ui.js';
+
 const loaders = {};
 function load(key, src, setup) {
   return (loaders[key] ||= new Promise((resolve, reject) => {
@@ -44,7 +47,7 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
   if (kind === 'spotify') {
     const m = /\/embed\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(emb.src);
     if (!m) { plain(); return ctl; }
-    spotifyApi().then(done((api) => {
+    const iframeWay = () => spotifyApi().then(done((api) => {
       api.createController(holder, { uri: `spotify:${m[1]}:${m[2]}`, width: '100%', height: height || (tall ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact) }, (c) => {
         let playNext = autoplay;           // play as soon as the (next) song is ready
         let seekOnPlay = +emb.startAt || 0; // carry on from this second after a page refresh
@@ -95,6 +98,15 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
         });
       });
     })).catch(plain);
+    if (emb.sdk && m[1] === 'track') {
+      mountSdk(box, ctl, m[2], emb, { autoplay, onState, onReady, onEnded }).catch((e) => {
+        if (ctl.dead) return;
+        box.querySelector('.np-sdk')?.remove();
+        if (e.message) toast(e.message, { kind: 'info', timeout: 7000 });
+        dispatchEvent(new Event('nook:spotify-player'));
+        iframeWay();
+      });
+    } else iframeWay();
     return ctl;
   }
 
@@ -148,6 +160,51 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
   }
   plain();
   return ctl;
+}
+
+/* Spotify songs through the app's own Spotify player (Premium): the sound comes from this page itself,
+   so the browser keeps it going in a background tab and the next song starts on time. */
+async function mountSdk(box, ctl, trackId, emb, { autoplay, onState, onReady, onEnded }) {
+  const { player, deviceId } = await spotifyPlayer();
+  if (ctl.dead) return;
+  const note = document.createElement('div');
+  note.className = 'np-sdk';
+  note.textContent = 'Playing through Spotify in this tab';
+  box.append(note);
+  let cur = trackId, started = false, ended = false, pos = (+emb.startAt || 0) * 1000, dur = 0, lastPos = 0, endTimer = 0;
+  const finish = () => { clearTimeout(endTimer); if (ended || ctl.dead) return; ended = true; onEnded(); };
+  const start = async (id, ms) => { cur = id; ended = false; started = true; lastPos = 0; await playOnPlayer(deviceId, id, ms); };
+  const onChange = (st) => {
+    if (!st || ctl.dead) return;
+    const id = st.track_window?.current_track?.id;
+    if (id && id !== cur && !st.track_window?.current_track?.linked_from?.id) return; // another song's leftovers
+    pos = st.position; dur = st.duration || dur;
+    onState(!st.paused);
+    clearTimeout(endTimer);
+    if (!st.paused) { lastPos = pos; if (dur > pos) endTimer = setTimeout(finish, dur - pos + 1500); return; }
+    if (started && pos === 0 && lastPos >= dur - 5000) finish(); // played to the end
+  };
+  player.addListener('player_state_changed', onChange);
+  Object.assign(ctl, {
+    controllable: true,
+    sdk: true,
+    play: () => (started ? player.resume() : start(cur, pos).catch((e) => toast(e.message, { kind: 'error' }))),
+    pause: () => player.pause(),
+    toggle: () => (started ? player.togglePlay() : ctl.play()),
+    time: () => pos / 1000,
+    load: (next, play = true) => {
+      const n = /\/embed\/track\/([A-Za-z0-9]+)/.exec(next.src);
+      if (!n) return false;
+      clearTimeout(endTimer);
+      if (play) start(n[1], 0).catch((e) => toast(e.message, { kind: 'error' }));
+      else { cur = n[1]; started = false; pos = 0; player.pause(); }
+      return true;
+    },
+    setTall() {},
+    destroy: () => { ctl.dead = true; clearTimeout(endTimer); player.removeListener('player_state_changed', onChange); player.pause().catch(() => {}); box.innerHTML = ''; },
+  });
+  if (autoplay) await start(cur, 0);
+  onReady(ctl);
 }
 
 function setHeight(frame, kind, emb, tall, fixed = 0) {
