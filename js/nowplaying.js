@@ -69,7 +69,11 @@ function paint(s) {
   const coverKey = `${p?.id}|${p?.hasCover}|${p?.artUrl}|${p?.name}`;
   const pct = s.duration ? (s.time / s.duration) * 100 : 0;
   const mode = s.embed && !s.sdk ? 'embed' : s.sdk ? 'sdk' : 'audio';
+  let rebuilt = false;
+  const imgKey = (i) => i.dataset.plcover || i.dataset.plart || i.dataset.bookcover;
+  const prevSrc = new Map([...main.querySelectorAll('img[src]')].map((i) => [imgKey(i), i.src]));
   if (mode === 'embed') {
+    rebuilt = true;
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${p ? coverHTML(p, 'xs') : `<span class="pl-cover xs">${icon('music')}</span>`}</button>
       <div class="np-text"><strong>${esc(s.embed.title)}</strong><small>${esc(s.embed.kind === 'youtube' && location.protocol === 'file:' ? 'Opens in your browser' : p?.name && p.name !== s.embed.title ? p.name : s.controllable ? SOURCE[s.embed.kind.split(' ')[0]] || 'Playing in the player below' : 'Press play in the player')}</small></div>
@@ -79,6 +83,7 @@ function paint(s) {
         ${queueBtn(s)}
         <button class="icon-btn sm" data-np="close" aria-label="Close player">${icon('x')}</button></div>`;
   } else if (main.dataset.track !== s.track.id || main.dataset.mode !== mode || coverKey !== lastCover) {
+    rebuilt = true;
     main.innerHTML = `
       <button class="np-cover" data-np="open" aria-label="Open playlist">${coverHTML(p, 'xs')}</button>
       <div class="np-text"><strong>${esc(s.track.title)}</strong><small>${esc([s.track.artist, p.name].filter(Boolean).join(' · '))}</small>
@@ -98,7 +103,9 @@ function paint(s) {
   main.querySelector('[data-np="queue"]')?.classList.toggle('on', queueOpen);
   main.querySelector('[data-np="queue"]')?.setAttribute('aria-expanded', queueOpen);
   paintQueue(s);
-  if (coverKey !== lastCover) { lastCover = coverKey; hydrateCovers(main); }
+  // the cover picture is put in again whenever the bar was rebuilt (a new song, play/pause), not only for a new playlist
+  if (rebuilt) main.querySelectorAll('img').forEach((i) => { const u = prevSrc.get(imgKey(i)); if (u) i.src = u; });
+  if (rebuilt || coverKey !== lastCover) { lastCover = coverKey; hydrateCovers(main); }
   if (mode !== 'embed') {
     main.querySelector('.np-play').innerHTML = icon(s.playing ? 'pause' : 'play');
     main.querySelector('[data-np="shuffle"]').classList.toggle('on', s.shuffle);
