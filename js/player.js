@@ -11,7 +11,7 @@ const audio = new Audio();
 audio.preload = 'auto';
 const listeners = new Set();
 export const onPlayer = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); };
+const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); saveNow(); };
 
 const st = { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' };
 let ctl = null; // remote control for the docked Spotify/YouTube/SoundCloud player (js/embedctl.js)
@@ -32,6 +32,56 @@ export function resumePoint(plId) {
   const p = byId('playlists', plId);
   return s && p?.tracks.some((t) => t.id === s.trackId && isPlayable(t)) ? s : null;
 }
+/* What's playing right now (list, song, second), so a page refresh comes back to the same song, paused. */
+const NOW_KEY = 'sunlit-quill-study:now-playing';
+function saveNow() {
+  if (restoring) return;
+  try {
+    if (!st.plId && !st.embed) { localStorage.removeItem(NOW_KEY); return; }
+    const time = st.embed ? ctl?.time?.() || st.embed.startAt || 0 : audio.currentTime || seekTo || 0;
+    const { autoplay, n, startAt, ...embed } = st.embed || {};
+    localStorage.setItem(NOW_KEY, JSON.stringify({ plId: st.plId, order: st.order, pos: st.pos, startedBy: st.startedBy, embed: st.embed ? embed : null, time: Math.floor(time) }));
+  } catch { /* storage full or blocked */ }
+}
+let restoring = false;
+/** At start-up: put back the song that was playing before the refresh, ready to press play. */
+export async function restoreNow() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(NOW_KEY)); } catch { return; }
+  if (!saved || st.plId || st.embed) return;
+  const p = byId('playlists', saved.plId);
+  if (saved.plId && !p) return;
+  restoring = true;
+  try {
+    if (saved.order?.length && p) {
+      const ids = new Set(p.tracks.filter(isPlayable).map((t) => t.id));
+      const cur = saved.order[saved.pos];
+      if (!ids.has(cur)) return;
+      st.plId = p.id;
+      st.order = saved.order.filter((id) => ids.has(id)).concat([...ids].filter((id) => !saved.order.includes(id)));
+      st.pos = Math.max(0, st.order.indexOf(cur));
+      st.startedBy = saved.startedBy || 'user';
+      const track = p.tracks.find((t) => t.id === cur);
+      if (track.hasAudio || isAudioUrl(track.url)) {
+        seekTo = saved.time || 0;
+        await loadCurrent(false);
+      } else {
+        const emb = toEmbed(track.url);
+        if (!emb) return;
+        st.embed = { ...emb, url: track.url, title: track.title, plId: p.id, autoplay: false, startAt: saved.time || 0, n: Date.now() };
+      }
+    } else if (saved.embed) {
+      Object.assign(st, { plId: saved.plId, order: [], pos: 0, embed: { ...saved.embed, autoplay: false, startAt: saved.time || 0, n: Date.now() } });
+    }
+    st.playing = false;
+  } finally {
+    restoring = false;
+    emit();
+  }
+}
+setInterval(() => { if (st.playing) saveNow(); }, 5000);
+window.addEventListener('pagehide', () => saveNow());
+
 let seekTo = 0;
 const isAudioUrl = (u) => /\.(mp3|ogg|wav|m4a|flac|aac|opus|webm)(\?|$)/i.test(u || '');
 export const isPlayable = (t) => !!(t && (t.hasAudio || t.url));

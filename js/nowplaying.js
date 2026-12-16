@@ -25,10 +25,12 @@ export function initNowPlaying() {
   bar.addEventListener('click', onClick);
   bar.querySelector('.np-main').addEventListener('pointerdown', onSeek);
   player.onPlayer(paint);
+  player.restoreNow();
   paint(player.state());
   initFocusMusic();
 }
 
+let lastKind = '';
 function paint(s) {
   const on = !!(s.track || s.embed);
   bar.hidden = !on;
@@ -38,6 +40,11 @@ function paint(s) {
   // docked Spotify / YouTube player: only rebuilt when the link changes, so it keeps playing
   const emb = bar.querySelector('.np-embed');
   const key = s.embed ? `${s.embed.src}|${s.embed.n || ''}` : '';
+  // the next song of your list in the same kind of player: load it into the open one instead of a new player
+  const reuse = key !== embedKey && s.embed && s.track && ctl?.load && ctl.kind === s.embed.kind.split(' ')[0]
+    && s.embed.kind === lastKind && s.embed.kind !== 'soundcloud' && ctl.load(s.embed, !!s.embed.autoplay);
+  if (reuse) embedKey = key;
+  if (s.embed) lastKind = s.embed.kind;
   if (key !== embedKey) {
     embedKey = key;
     ctl?.destroy();

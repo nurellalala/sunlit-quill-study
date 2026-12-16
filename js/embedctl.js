@@ -46,22 +46,46 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
     if (!m) { plain(); return ctl; }
     spotifyApi().then(done((api) => {
       api.createController(holder, { uri: `spotify:${m[1]}:${m[2]}`, width: '100%', height: height || (tall ? HEIGHTS.spotifyTall : HEIGHTS.spotifyCompact) }, (c) => {
+        let playNext = autoplay;           // play as soon as the (next) song is ready
+        let seekOnPlay = +emb.startAt || 0; // carry on from this second after a page refresh
+        let lastPos = 0, lastAt = 0, dur = 0, ended = false, pos = seekOnPlay * 1000;
         Object.assign(ctl, {
           controllable: true,
           play: () => c.resume ? c.resume() : c.play(),
           pause: () => c.pause(),
           toggle: () => c.togglePlay(),
+          time: () => pos / 1000,
+          // the next song in the same player: a hidden tab keeps the permission to play, a new player wouldn't
+          load: (next, play = true) => {
+            const n = /\/embed\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(next.src);
+            if (!n) return false;
+            lastPos = 0; lastAt = 0; dur = 0; ended = false; pos = 0; seekOnPlay = 0;
+            playNext = play;
+            c.loadUri(`spotify:${n[1]}:${n[2]}`);
+            if (play) setTimeout(() => { if (playNext) { playNext = false; c.play(); } }, 1500);
+            return true;
+          },
           setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
           destroy: () => { dead(); try { c.destroy(); } catch {} box.innerHTML = ''; },
         });
-        c.addListener('ready', () => { if (autoplay) c.play(); onReady(ctl); });
-        // a song that played to its end (Spotify only says "paused" at the end, so watch the position)
-        let lastPos = 0, ended = false;
+        c.addListener('ready', () => { if (playNext) { playNext = false; c.play(); } onReady(ctl); });
+        // A song that played to its end. Spotify only says "paused" at the end, and a hidden tab gets
+        // fewer updates, so the position is projected forward from the last update's time.
         c.addListener('playback_update', (e) => {
           const { isPaused, position = 0, duration = 0 } = e.data || {};
+          if (duration) dur = duration;
+          pos = position || pos;
           onState(!isPaused);
-          if (!isPaused) { lastPos = position; ended = false; }
-          else if (!ended && duration > 0 && lastPos >= duration - 2500) { ended = true; lastPos = 0; onEnded(); }
+          if (!isPaused) {
+            playNext = false;
+            if (seekOnPlay) { const t = seekOnPlay; seekOnPlay = 0; if (t * 1000 < dur - 3000) c.seek(t); }
+            lastPos = position; lastAt = Date.now(); ended = false;
+            return;
+          }
+          const projected = lastAt ? lastPos + (Date.now() - lastAt) : 0;
+          if (!ended && dur > 0 && lastAt && (projected >= dur - 3000 || (position === 0 && lastPos >= dur - 15000))) {
+            ended = true; lastPos = 0; lastAt = 0; onEnded();
+          }
         });
       });
     })).catch(plain);
@@ -76,7 +100,7 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
       const p = new YT.Player(holder, {
         width: '100%', height: height || (tall ? HEIGHTS.youtubeTall : HEIGHTS.youtube), host: 'https://www.youtube-nocookie.com',
         ...(vid && vid !== 'videoseries' ? { videoId: vid } : {}),
-        playerVars: { playsinline: 1, ...(list ? { listType: 'playlist', list } : {}) },
+        playerVars: { playsinline: 1, ...(emb.startAt ? { start: Math.floor(emb.startAt) } : {}), ...(list ? { listType: 'playlist', list } : {}) },
         events: {
           onReady: () => { if (autoplay) p.playVideo(); onReady(ctl); },
           onStateChange: (e) => { onState(e.data === 1); if (e.data === 0) onEnded(); },
@@ -87,6 +111,13 @@ export function mountEmbed(box, emb, { autoplay = false, tall = false, height = 
         play: () => p.playVideo?.(),
         pause: () => p.pauseVideo?.(),
         toggle: () => (p.getPlayerState?.() === 1 ? p.pauseVideo() : p.playVideo()),
+        time: () => p.getCurrentTime?.() || 0,
+        load: (next, play = true) => {
+          const v = new URL(next.src).pathname.split('/')[2];
+          if (!v || v === 'videoseries' || !p.loadVideoById) return false;
+          if (play) p.loadVideoById(v); else p.cueVideoById(v);
+          return true;
+        },
         setTall: (t) => setHeight(box.querySelector('iframe'), kind, emb, t, height),
         destroy: () => { dead(); try { p.destroy(); } catch {} box.innerHTML = ''; },
       });
