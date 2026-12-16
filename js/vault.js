@@ -44,9 +44,7 @@ const DIR_LABEL = { name: ['A → Z', 'Z → A'], date: ['Oldest first', 'Newest
 export function sortControl() {
   const { by, dir } = fileSort();
   const lbl = DIR_LABEL[by]?.[dir === 'asc' ? 0 : 1] || '';
-  return `<span class="file-sort"><label class="fs-by">${icon('list')}<span class="sr-only">Sort files by</span>
-      <select class="input sm" data-a="fileSortBy" aria-label="Sort files by">${SORTS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button type="button" class="btn btn-sm fs-dir" data-a="fileSortDir" title="Reverse the order" aria-label="Order: ${lbl}. Reverse">${dir === 'asc' ? icon('up') : icon('down')} ${lbl}</button></span>`;
+  return `<span class="file-sort" title="Sort files"><select data-a="fileSortBy" aria-label="Sort files by">${SORTS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="fs-dir" data-a="fileSortDir" title="${lbl} (click to reverse)" aria-label="Order: ${lbl}. Reverse">${dir === 'asc' ? icon('up') : icon('down')}</button></span>`;
 }
 /** Handle the sort picker's events (returns true when it was one of them). */
 export function onSortEvent(e) {

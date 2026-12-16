@@ -908,9 +908,13 @@ a.wev.gev { text-decoration: none; color: inherit; }
 
 /* sorting files (Folders and the course Files card) */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.file-sort { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-.file-sort .fs-by { display: inline-flex; align-items: center; gap: 0.3rem; }
-.file-sort select { width: auto; padding-right: 1.8rem; }
-.file-sort .fs-dir { white-space: nowrap; }
+.file-sort { display: inline-flex; align-items: center; height: 26px; border-radius: 999px; border: 1px solid rgba(var(--brass-rgb), 0.4); background: rgba(255, 255, 255, 0.25); font: 500 0.78rem var(--f-sans); overflow: hidden; flex: none; }
+.file-sort select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 0 0.3rem 0 0.7rem; height: 100%; cursor: pointer; }
+.file-sort select:focus-visible, .file-sort .fs-dir:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+.file-sort select option { color: #2b1d16; background: #fbf6ee; }
+.file-sort .fs-dir { display: grid; place-items: center; width: 26px; height: 100%; padding: 0; border: 0; border-left: 1px solid rgba(var(--brass-rgb), 0.3); background: transparent; color: inherit; cursor: pointer; }
+.file-sort .fs-dir:hover, .file-sort select:hover { background: rgba(var(--brass-rgb), 0.15); }
+.file-sort .fs-dir svg { width: 14px; height: 14px; }
+:root[data-mode='dark'] .file-sort { background: rgba(0, 0, 0, 0.2); }
 .cf-sortrow { align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
 .cf-sortrow .cf-hint { margin: 0; }
