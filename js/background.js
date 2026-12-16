@@ -10,7 +10,8 @@ import { ART } from './scene-art.js';
 export const bgSource = (st = getState().settings) => (st.customBg ? 'custom' : 'scene');
 
 /** Changes whenever the picture changes (used to tell whether the stored theme is stale). */
-export const bgKey = (st = getState().settings) => (st.customBg ? `custom:${st.customBg}` : 'scene');
+// the bundled picture's key changes with the picture, so its colours are worked out again
+export const bgKey = (st = getState().settings) => (st.customBg ? `custom:${st.customBg}` : 'scene:night');
 
 export const bgURL = async (st = getState().settings) => (st.customBg ? blobURL('bg:custom') : ART.scene);
 

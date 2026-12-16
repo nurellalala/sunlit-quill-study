@@ -11,20 +11,21 @@ import { getBlob } from './db.js';
 import { detectSpots } from './detect.js';
 
 export const SCENE_SPOTS = Object.freeze({
+  v: 2, // the night-time city desk; spots adjusted by hand for an older picture don't carry over
   iw: 1672, ih: 941,
-  clock: { x: 0.3915, y: 0.396, w: 0.105 },
-  screen: [[0.70583, 0.3245], [0.9442, 0.32753], [0.92752, 0.6023], [0.6872, 0.57008]],
-  lamp: { x: 0, y: 0.15, w: 0.235, h: 0.54 },
-  notebook: { x: 0.24, y: 0.675, w: 0.47, h: 0.32 },
-  mug: { x: 0.837, y: 0.655, w: 0.155, h: 0.24 },
-  cat: { x: 0.052, y: 0.67, w: 0.185 },
+  clock: { x: 0.8301, y: 0.5717, w: 0.0951 },
+  screen: [[0.4013, 0.4516], [0.6172, 0.4516], [0.6172, 0.6823], [0.4013, 0.6823]],
+  lamp: { x: 0.035, y: 0.31, w: 0.23, h: 0.47 },
+  notebook: { x: 0.32, y: 0.81, w: 0.335, h: 0.17 },
+  mug: { x: 0.685, y: 0.6, w: 0.1, h: 0.18 },
+  cat: { x: 0.7, y: 0.8, w: 0.15 },
 });
 
 /** Spots for the picture on show (null while an upload is still being scanned). */
 export function currentSpots(st = getState().settings) {
   const sp = st.spots || {};
   if (st.customBg) return sp.customKey === st.customBg ? sp.custom : null;
-  return sp.scene || SCENE_SPOTS;
+  return (sp.scene?.v === SCENE_SPOTS.v && sp.scene) || SCENE_SPOTS;
 }
 
 /** Turn what detect.js found into a full set of spots, with sensible places for anything missed. */
@@ -68,6 +69,6 @@ export function saveSpots(spots) {
   update((s) => {
     const st = s.settings;
     st.spots = { ...(st.spots || {}) };
-    if (st.customBg) { st.spots.custom = spots; st.spots.customKey = st.customBg; } else st.spots.scene = spots;
+    if (st.customBg) { st.spots.custom = spots; st.spots.customKey = st.customBg; } else st.spots.scene = { ...spots, v: SCENE_SPOTS.v };
   });
 }
