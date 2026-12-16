@@ -1,6 +1,6 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor, forgetBook } from './store.js';
-import { TOOLBAR, chapterHtml, sanitize, htmlToText, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
+import { TOOLBAR, chapterHtml, sanitize, htmlToText, textToHtml, runCommand, paintToolbar, onPaste, applySize } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate, meter } from './util.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
@@ -29,7 +29,19 @@ export function mountStudio(el) {
     saveManuscript(page);
     paintToolbar(root.querySelector('.ms-toolbar'), page);
   });
-  el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript')) onPaste(e); });
+  el.addEventListener('paste', (e) => { if (e.target.closest?.('.manuscript, .syn-edit')) onPaste(e); });
+  // synopsis buttons: keep the selection in the text (mousedown), then format it
+  el.addEventListener('mousedown', (e) => {
+    const btn = e.target.closest?.('[data-syn-cmd]');
+    if (!btn) return;
+    e.preventDefault();
+    const ed = root.querySelector('.syn-edit');
+    if (!ed.contains(getSelection().anchorNode)) ed.focus();
+    document.execCommand(btn.dataset.synCmd);
+    saveSynopsis(ed);
+    paintSynTools();
+  });
+  document.addEventListener('selectionchange', () => { if (root?.querySelector('.syn-edit')) paintSynTools(); });
   el.addEventListener('pointerdown', charDrag);
   // the peek card opens on whichever side of the spine has room
   const sideCard = (e) => {
@@ -254,7 +266,16 @@ function overview(b) {
     <div class="card-parchment ov-fields">
       <label class="field"><span>Title</span><input class="input title-input" data-f="title" value="${esc(b.title)}"></label>
       <label class="field"><span>Tagline</span><input class="input" data-f="tagline" value="${esc(b.tagline)}" placeholder="One line that makes someone pick it up"></label>
-      <label class="field"><span>Synopsis</span><textarea class="input" rows="5" data-f="synopsis" placeholder="What happens, to whom, and why it matters">${esc(b.synopsis)}</textarea></label>
+      <div class="field"><span>Synopsis</span>
+        <div class="syn-box">
+          <div class="syn-tools" role="toolbar" aria-label="Synopsis formatting">
+            <button type="button" data-syn-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+            <button type="button" data-syn-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+            <button type="button" data-syn-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+            <button type="button" data-syn-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting">${icon('x')}</button>
+          </div>
+          <div class="input syn-edit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Synopsis" data-syn spellcheck="true" data-placeholder="What happens, to whom, and why it matters">${b.synopsisHtml ? sanitize(b.synopsisHtml) : b.synopsis ? textToHtml(b.synopsis) : ''}</div>
+        </div></div>
       <div class="grid3">
         <div class="field"><span>Genre</span>${genreChips(b)}</div>
         <label class="field"><span>Status</span><select class="input" data-f="status">${['Idea', 'Outlining', 'Drafting', 'Revising', 'Querying', 'Published'].map((x) => `<option ${x === b.status ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
@@ -532,6 +553,19 @@ async function onClick(e) {
   }
 }
 
+/* the synopsis keeps its bold / italic / underline (synopsisHtml), and a plain copy (synopsis) for everything else */
+function paintSynTools() {
+  const ed = root.querySelector('.syn-edit');
+  if (!ed) return;
+  const inside = ed.contains(getSelection().anchorNode);
+  root.querySelectorAll('[data-syn-cmd]').forEach((x) => { const c = x.dataset.synCmd; x.classList.toggle('on', inside && c !== 'removeFormat' && document.queryCommandState(c)); });
+}
+function saveSynopsis(el) {
+  const b = book();
+  if (!b) return;
+  const empty = !el.textContent.trim();
+  update(() => { b.synopsisHtml = empty ? '' : sanitize(el.innerHTML); b.synopsis = empty ? '' : htmlToText(el); }, { silent: true });
+}
 function onInput(e) {
   const b = book();
   if (!b) return;
@@ -543,6 +577,7 @@ function onInput(e) {
     if (f === 'coverColor') root.querySelectorAll('.cover, .book-item.on .mini-cover').forEach((x) => x.style.setProperty('--c', v));
     return;
   }
+  if (e.target.matches?.('[data-syn]')) return saveSynopsis(e.target);
   if (e.target.dataset.ch === 'html') return saveManuscript(e.target);
   const ch = b.chapters.find((c) => c.id === ui.chapterId);
   if (ch && e.target.dataset.ch) {
