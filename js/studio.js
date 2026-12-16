@@ -131,17 +131,27 @@ export function render() {
 
 /* ---------------- The bookshelf: every book as a spine on wooden shelves ---------------- */
 const hashN = (str) => [...String(str)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+/* painted spine designs (cloth, gold bands and flowers, an empty middle for the title). ink: title colour; ar: width / height */
+const SPINES = [
+  ['sakura', '#8a4a52', 0.257], ['lily of the valley', '#3f6b62', 0.304], ['daisy', '#5d6a37', 0.27], ['wisteria', '#6a4a80', 0.307], ['tulip', '#86662a', 0.264],
+  ['rose blush', '#7d3d3d', 0.254], ['midnight teal', '#f7e6b5', 0.302], ['sage rose', '#4f5a36', 0.27], ['lilac rose', '#5a3d6e', 0.305], ['honey', '#6e4216', 0.264],
+].map(([name, ink, ar], i) => ({ name, ink, ar, url: new URL(`../assets/spines/spine-${i}.webp`, import.meta.url).href }));
+const spineOf = (b) => SPINES[Number.isInteger(b.spine) && SPINES[b.spine] ? b.spine : hashN(b.id) % SPINES.length];
+function spinePicker(b) {
+  const cur = SPINES.indexOf(spineOf(b));
+  return `<div class="spine-pick" role="radiogroup" aria-label="Spine design on the bookshelf"><span>Spine on the shelf</span>
+    <div>${SPINES.map((sp, i) => `<button type="button" class="sp-swatch ${i === cur ? 'on' : ''}" data-a="setSpine" data-n="${i}" role="radio" aria-checked="${i === cur}" title="${sp.name}" style="background-image:url('${sp.url}')"></button>`).join('')}</div></div>`;
+}
 function spine(b) {
   const w = bookWords(b);
   const pct = Math.min(100, (w / (b.goal || 1)) * 100);
   const h = hashN(b.id);
-  const thick = Math.round(46 + Math.min(1, w / 90000) * 34);  // more words, a thicker book
-  const tall = 86 + (h % 12);                                   // books are not all the same height
-  return `<button class="spine" data-a="selectBook" data-id="${b.id}" style="--c:${esc(b.coverColor || '#5a2e22')};--w:${thick}px;--h:${tall}%" aria-label="Open ${esc(b.title)}">
-    ${b.hasCover ? `<img data-cover="${b.id}" alt="">` : ''}
-    <span class="sp-band top"></span>
+  const art = spineOf(b);
+  const tall = 84 + (h % 13);                                          // books are not all the same height
+  const ar = (art.ar * (0.9 + Math.min(1, w / 90000) * 0.25)).toFixed(3); // more words, a slightly thicker book
+  const len = [...(b.title || '')].length;
+  return `<button class="spine art" data-a="selectBook" data-id="${b.id}" style="--art:url('${art.url}');--ink:${art.ink};--ar:${ar};--h:${tall}%;--tfs:${len > 26 ? 0.78 : len > 18 ? 0.88 : 1}rem" aria-label="Open ${esc(b.title)}">
     <span class="sp-title">${esc(b.title)}</span>
-    <span class="sp-band bottom"></span>
     <span class="sp-done" style="--p:${pct}%" aria-hidden="true"></span>
     <span class="sp-card" aria-hidden="true">
       <span class="sp-cover" style="--c:${esc(b.coverColor || '#5a2e22')}">${b.hasCover ? `<img data-cover="${b.id}" alt="">` : esc(b.title[0] || '?')}</span>
@@ -227,6 +237,7 @@ function overview(b) {
         <label class="color-pick" title="Cover colour"><input type="color" data-f="coverColor" value="${esc(b.coverColor)}"></label>
         ${b.hasCover ? `<button class="btn btn-sm btn-ghost" data-a="removeCover">Remove image</button>` : ''}
       </div>
+      ${spinePicker(b)}
     </div>
     <div class="card-parchment ov-fields">
       <label class="field"><span>Title</span><input class="input title-input" data-f="title" value="${esc(b.title)}"></label>
@@ -471,6 +482,7 @@ async function onClick(e) {
     case 'tab': return navigate('studio', el.dataset.tab);
     case 'selectBook': update((s) => (s.settings.activeBookId = id)); return onShelf() ? navigate('studio', 'overview') : undefined;
     case 'toShelf': return navigate('studio');
+    case 'setSpine': return update(() => (b.spine = +el.dataset.n));
     case 'newBook': return newBook();
     case 'deleteBook': return deleteBook(b);
     case 'removeCover':
