@@ -114,6 +114,7 @@
 .pl-cover-btn svg { width: 16px; height: 16px; }
 .pl-hero-text { flex: 1; min-width: 240px; }
 .pl-hero-text h1 { color: var(--on-glass); margin: 0.1rem 0 0.5rem; }
+.pl-hero-text .eyebrow { color: var(--on-glass); font-weight: 700; opacity: 0.85; }
 .pl-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.6rem; }
 .pl-badges .badge svg, .pl-actions .badge svg { width: 12px; height: 12px; vertical-align: -1px; }
 .pl-desc { margin: 0 0 0.8rem; max-width: 60ch; }
