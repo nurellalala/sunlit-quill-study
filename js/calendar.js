@@ -35,12 +35,23 @@ const MAX_LANES = 3;
 const dayCount = (a, z) => Math.round((parseYmd(z) - parseYmd(a)) / 864e5) + 1;
 export const rangeLabel = (e, opts = { month: 'short', day: 'numeric' }) => (isMulti(e) ? `${fmtDate(e.date, opts)} – ${fmtDate(e.endDate, opts)}` : fmtDate(e.date, opts));
 
+/* Colours: a date that belongs to a course wears the course's colour (the same as its folder);
+   a Google calendar named after a course (its code or name) does too. Anything else keeps its type's colour. */
+const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); // 'MAT 530' = 'mat530'
+function courseForCal(name) {
+  const n = norm(name);
+  return n ? getState().courses.find((c) => (c.code && norm(c.code) === n) || norm(c.name) === n) || null : null;
+}
+const evCourse = (e) => (e.courseId ? byId('courses', e.courseId) : null);
+const evColor = (e) => evCourse(e)?.color || CATEGORIES[e.category]?.color || '#c9a25e';
+const gColor = (g) => courseForCal(g.cal)?.color || g.color || '#4285f4';
+
 /** Multi-day items (your dates + Google events) touching from..to, each given a lane (row) so bars line up. */
 function spanItems(from, to) {
   const s = getState();
   const items = [
-    ...s.events.filter(isMulti).filter((e) => e.date <= to && e.endDate >= from).map((e) => ({ kind: 'ev', id: e.id, title: e.title, date: e.date, end: e.endDate, time: e.time, color: CATEGORIES[e.category]?.color || '#c9a25e', done: e.done, important: e.important })),
-    ...(s.googleEvents || []).filter(isMulti).filter((g) => g.date <= to && g.endDate >= from).map((g) => ({ kind: 'g', id: g.id, title: g.title, date: g.date, end: g.endDate, time: g.time, color: g.color || '#4285f4', link: g.link, cal: g.cal })),
+    ...s.events.filter(isMulti).filter((e) => e.date <= to && e.endDate >= from).map((e) => ({ kind: 'ev', id: e.id, title: e.title, date: e.date, end: e.endDate, time: e.time, color: evColor(e), done: e.done, important: e.important })),
+    ...(s.googleEvents || []).filter(isMulti).filter((g) => g.date <= to && g.endDate >= from).map((g) => ({ kind: 'g', id: g.id, title: g.title, date: g.date, end: g.endDate, time: g.time, color: gColor(g), link: g.link, cal: g.cal })),
   ].sort((a, z) => a.date.localeCompare(z.date) || z.end.localeCompare(a.end) || a.title.localeCompare(z.title));
   const laneEnd = [];
   for (const it of items) {
@@ -100,7 +111,7 @@ export function render() {
     </div>
     <div class="cal-layout">
       <div class="cal-main card-parchment">${ui.mode === 'month' ? month() : week()}
-        <div class="legend">${Object.entries(CATEGORIES).map(([, c]) => `<span><i style="background:${c.color}"></i>${c.label}</span>`).join('')}<span><i class="task-dot"></i>Course task</span>${s.googleEvents?.length ? (s.googleCalendars?.length ? s.googleCalendars : [{ name: 'Google Calendar', color: '#4285f4' }]).map((c) => `<span class="g-leg"><i style="background:${esc(c.color)}"></i>${esc(c.name)}</span>`).join('') : ''}${hijriOn() ? `<span><i style="background:${ISLAMIC}"></i>Islamic days</span>` : ''}</div>
+        ${legend(visFrom, visTo)}
       </div>
       <div class="cal-side">
         ${agenda()}
@@ -111,6 +122,27 @@ export function render() {
 }
 
 const ISLAMIC = '#2e8b6a';
+
+/** The colour key: only what's on show in this month/week, courses first. */
+function legend(from, to) {
+  const s = getState();
+  const inRange = (a, z = a) => a <= to && (z || a) >= from;
+  const courses = new Map(), types = new Map(), gcals = new Map();
+  const addCourse = (c) => c && courses.set(c.id, c);
+  for (const e of s.events) if (inRange(e.date, e.endDate)) { const c = evCourse(e); if (c) addCourse(c); else if (CATEGORIES[e.category]) types.set(e.category, CATEGORIES[e.category]); }
+  let tasks = false;
+  for (const t of s.tasks) if (t.due && inRange(t.due)) { addCourse(byId('courses', t.courseId)); tasks = true; }
+  for (const g of s.googleEvents || []) if (inRange(g.date, g.endDate)) { const c = courseForCal(g.cal); if (c) addCourse(c); else gcals.set(g.cal || 'Google Calendar', g.color || '#4285f4'); }
+  let iday = false;
+  if (hijriOn()) for (let d = parseYmd(from); ymd(d) <= to; d = addDays(d, 1)) if (islamicDay(ymd(d))) { iday = true; break; }
+  const chip = (color, label, title = '') => `<span${title ? ` title="${esc(title)}"` : ''}><i style="background:${esc(color)}"></i>${esc(label)}</span>`;
+  const groups = [
+    courses.size && `<span class="lg-h">Courses</span>${[...courses.values()].map((c) => chip(c.color, c.code || c.name, c.name)).join('')}${tasks ? '<span><i class="task-dot"></i>task</span>' : ''}`,
+    types.size && `<span class="lg-h">Dates</span>${[...types.values()].map((c) => chip(c.color, c.label)).join('')}`,
+    (gcals.size || iday) && `<span class="lg-h">Other</span>${[...gcals].map(([n, c]) => chip(c, n.includes('@') ? 'Google (main)' : n, n)).join('')}${iday ? chip(ISLAMIC, 'Islamic days') : ''}`,
+  ].filter(Boolean);
+  return groups.length ? `<div class="legend">${groups.map((g) => `<span class="lg-group">${g}</span>`).join('')}</div>` : '';
+}
 function cell(date, outside, row) {
   const { evs, tasks, gevs, iday } = itemsOn(date);
   const here = row.items.filter((it) => covers(it, date));
@@ -121,8 +153,8 @@ function cell(date, outside, row) {
   const hiddenSpans = here.filter((it) => it.lane >= row.lanes).length;
   const all = [
     ...(iday ? [`<span class="pill iday" style="--c:${ISLAMIC}" title="${esc(iday.name)} · ${esc(hijriLabel(date))}">☾ ${esc(iday.name)}</span>`] : []),
-    ...gevs.map((g) => `<span class="pill gev" style="--c:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}">${g.time ? `<b>${tSpan(g)}</b> ` : ''}${esc(g.title)}</span>`),
-    ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color || '#c9a25e'}">${e.important ? '◆ ' : ''}${e.time ? `<b>${tSpan(e)}</b> ` : ''}${esc(e.title)}</span>`),
+    ...gevs.map((g) => `<span class="pill gev" style="--c:${gColor(g)}" title="${esc(g.cal || 'Google Calendar')}">${g.time ? `<b>${tSpan(g)}</b> ` : ''}${esc(g.title)}</span>`),
+    ...evs.map((e) => `<span class="pill ${e.done ? 'done' : ''}" style="--c:${evColor(e)}">${e.important ? '◆ ' : ''}${e.time ? `<b>${tSpan(e)}</b> ` : ''}${esc(e.title)}</span>`),
     ...tasks.map((t) => `<span class="pill task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}">☐ ${esc(t.title)}</span>`),
   ];
   const total = all.length + here.length;
@@ -133,7 +165,7 @@ function cell(date, outside, row) {
     <span class="dnum">${parseYmd(date).getDate()}</span>${hjCell(date, date === row.rowStart)}
     ${row.lanes ? `<span class="spans">${lanes}</span>` : ''}
     <span class="pills">${all.slice(0, room).join('')}${extra ? `<span class="more">+${extra} more</span>` : ''}</span>
-    <span class="dots">${evs.slice(0, 5).map((e) => `<i style="background:${CATEGORIES[e.category]?.color}"></i>`).join('')}</span>
+    <span class="dots">${evs.slice(0, 5).map((e) => `<i style="background:${evColor(e)}"></i>`).join('')}</span>
   </button>`;
 }
 
@@ -176,10 +208,10 @@ function week() {
       <button class="wcol-head" data-a="day" data-d="${d}"><span>${WEEKDAYS[i]}</span><strong>${parseYmd(d).getDate()}</strong>${hijri(d) ? `<small class="hj-w">${hijri(d).day} ${esc(hijri(d).month)}</small>` : ''}</button>
       <div class="wcol-body">
         ${lanes ? `<div class="wspans">${spans}</div>` : ''}
-        ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${CATEGORIES[e.category]?.color}" data-a="edit" data-id="${e.id}">
+        ${evs.map((e) => `<button class="wev ${e.done ? 'done' : ''}" style="--c:${evColor(e)}" data-a="edit" data-id="${e.id}">
           ${e.time ? `<small>${fmtTimeRange(e.time, e.endTime)}</small>` : ''}<span>${e.important ? '◆ ' : ''}${esc(e.title)}</span></button>`).join('')}
         ${iday ? `<div class="wev iday" style="--c:${ISLAMIC}"><span>☾ ${esc(iday.name)}</span></div>` : ''}
-        ${gevs.map((g) => `<a class="wev gev" style="--c:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTimeRange(g.time, g.endTime)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
+        ${gevs.map((g) => `<a class="wev gev" style="--c:${gColor(g)}" title="${esc(g.cal || 'Google Calendar')}" href="${esc(g.link)}" target="_blank" rel="noopener">${g.time ? `<small>${fmtTimeRange(g.time, g.endTime)}</small>` : ''}<span>${esc(g.title)}</span></a>`).join('')}
         ${tasks.map((t) => `<div class="wev task ${t.done ? 'done' : ''}" style="--c:${byId('courses', t.courseId)?.color || '#8a6a30'}"><span>☐ ${esc(t.title)}</span></div>`).join('')}
         <button class="wadd" data-a="add" data-d="${d}" aria-label="Add on ${fmtDate(d)}">${icon('plus')}</button>
       </div></div>`;
@@ -213,7 +245,7 @@ function agenda() {
       </li>`).join('')}
       ${tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-a="toggleTask" data-id="${t.id}" ${t.done ? 'checked' : ''}><span></span></label>
         <div class="ag-main"><strong>${esc(t.title)}</strong><small>Task · ${esc(byId('courses', t.courseId)?.name || '')}</small></div></li>`).join('')}
-      ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" style="background:${g.color || '#4285f4'}" title="${esc(g.cal || 'Google Calendar')}">G</span>
+      ${gevs.map((g) => `<li class="gev-row"><span class="g-badge" style="background:${gColor(g)}" title="${esc(g.cal || 'Google Calendar')}">G</span>
         <a class="ag-main" href="${esc(g.link)}" target="_blank" rel="noopener"><strong>${esc(g.title)}</strong><small>${g.time ? fmtTimeRange(g.time, g.endTime) + ' · ' : ''}${esc(g.cal || 'Google Calendar')}</small></a></li>`).join('')}
       ${!evs.length && !tasks.length && !gevs.length && !multi.length && !iday ? '<li class="empty-note">A quiet day. Perfect for reading.</li>' : ''}
     </ul>

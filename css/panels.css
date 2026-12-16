@@ -919,3 +919,7 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .cf-head { align-items: center; gap: 0.6rem; }
 .cf-actions { align-items: center; }
 .cf-actions .file-sort { margin-right: 0.6rem; }
+/* calendar colour key: only what's on show, in small groups */
+.legend { gap: 0.45rem 1.1rem; }
+.legend .lg-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
+.legend .lg-h { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.66rem; opacity: 0.7; }

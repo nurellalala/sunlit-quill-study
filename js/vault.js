@@ -395,7 +395,13 @@ function onChange(e) {
   if (onSortEvent(e)) return;
   const a = e.target.dataset.a;
   if (a === 'upload' && e.target.files.length) uploadFiles([...e.target.files]);
-  if (a === 'folderColor') update((s) => { const fo = s.folders.find((x) => x.id === folderId()); if (fo) fo.color = e.target.value; });
+  if (a === 'folderColor') update((s) => {
+    const fo = s.folders.find((x) => x.id === folderId());
+    if (!fo) return;
+    fo.color = e.target.value;
+    // a course's folder and the course share one colour (used on the calendar, the timetable and the course page)
+    if (fo.kind === 'course') { const c = s.courses.find((x) => x.id === fo.refId); if (c) c.color = e.target.value; }
+  });
 }
 
 // keyboard open for focused file cards
