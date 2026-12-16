@@ -22,6 +22,40 @@ export function typeOf(f) {
 }
 const TYPE_ICON = { pdf: 'pdf', image: 'image', doc: 'file', note: 'note', link: 'link', media: 'music', other: 'file' };
 
+/* ---------- sorting (shared by Folders and each course's Files card) ---------- */
+// by: name (A–Z, numbers in order: Week 2 before Week 10), date added, type, or size; dir: asc | desc
+const SORTS = [['name', 'Name'], ['date', 'Date added'], ['type', 'Type'], ['size', 'Size']];
+const FIRST_DIR = { name: 'asc', date: 'desc', type: 'asc', size: 'desc' }; // the natural way round for each
+const TYPE_ORDER = ['pdf', 'doc', 'image', 'media', 'note', 'link', 'other'];
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+export const fileSort = () => ({ by: 'date', dir: 'desc', ...(getState().settings.fileSort || {}) });
+export function sortFiles(list, { by, dir } = fileSort()) {
+  const cmp = {
+    name: byName,
+    date: (a, b) => (a.addedAt || 0) - (b.addedAt || 0),
+    type: (a, b) => TYPE_ORDER.indexOf(typeOf(a)) - TYPE_ORDER.indexOf(typeOf(b)) || byName(a, b),
+    size: (a, b) => (a.size || 0) - (b.size || 0) || byName(a, b),
+  }[by] || ((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+  const k = dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => k * cmp(a, b));
+}
+const DIR_LABEL = { name: ['A → Z', 'Z → A'], date: ['Oldest first', 'Newest first'], type: ['A → Z', 'Z → A'], size: ['Smallest first', 'Largest first'] };
+/** The sort picker: a menu for what to sort by and a button that flips the order. */
+export function sortControl() {
+  const { by, dir } = fileSort();
+  const lbl = DIR_LABEL[by]?.[dir === 'asc' ? 0 : 1] || '';
+  return `<span class="file-sort"><label class="fs-by">${icon('list')}<span class="sr-only">Sort files by</span>
+      <select class="input sm" data-a="fileSortBy" aria-label="Sort files by">${SORTS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <button type="button" class="btn btn-sm fs-dir" data-a="fileSortDir" title="Reverse the order" aria-label="Order: ${lbl}. Reverse">${dir === 'asc' ? icon('up') : icon('down')} ${lbl}</button></span>`;
+}
+/** Handle the sort picker's events (returns true when it was one of them). */
+export function onSortEvent(e) {
+  const a = e.target.closest?.('[data-a]')?.dataset.a;
+  if (a === 'fileSortBy' && e.type === 'change') { const by = e.target.value; update((s) => (s.settings.fileSort = { by, dir: FIRST_DIR[by] })); return true; }
+  if (a === 'fileSortDir' && e.type === 'click') { const cur = fileSort(); update((s) => (s.settings.fileSort = { ...cur, dir: cur.dir === 'asc' ? 'desc' : 'asc' })); return true; }
+  return false;
+}
+
 export function mountVault(el) {
   root = el;
   el.addEventListener('click', onClick);
@@ -72,6 +106,7 @@ export function render() {
         ${folder ? folderHeader(folder) : ''}
         <div class="toolbar">
           <label class="search">${icon('search')}<input class="input" data-a="search" placeholder="Search files…" value="${esc(ui.q)}"></label>
+          ${sortControl()}
           <div class="chip-row tight">${TYPES.map(([k, l]) => `<button class="chip sm ${ui.type === k ? 'on' : ''}" data-a="type" data-v="${k}">${l}</button>`).join('')}</div>
         </div>
         <div class="dropzone">
@@ -103,11 +138,11 @@ function visibleFiles() {
   const s = getState();
   const fid = folderId();
   const q = ui.q.trim().toLowerCase();
-  return s.files
+  const list = s.files
     .filter((f) => fid === 'all' || f.folderId === fid)
     .filter((f) => ui.type === 'all' || typeOf(f) === ui.type || (ui.type === 'doc' && typeOf(f) === 'other'))
-    .filter((f) => !q || f.name.toLowerCase().includes(q) || (f.text || '').toLowerCase().includes(q) || (f.url || '').toLowerCase().includes(q))
-    .sort((a, b) => b.addedAt - a.addedAt);
+    .filter((f) => !q || f.name.toLowerCase().includes(q) || (f.text || '').toLowerCase().includes(q) || (f.url || '').toLowerCase().includes(q));
+  return sortFiles(list);
 }
 
 function paintGrid() {
@@ -308,6 +343,7 @@ function moveModal(f) {
 }
 
 async function onClick(e) {
+  if (onSortEvent(e)) return;
   const el = e.target.closest('[data-a]');
   if (!el || el.tagName === 'INPUT') return;
   const a = el.dataset.a, id = el.dataset.id;
@@ -358,6 +394,7 @@ async function onClick(e) {
 }
 
 function onChange(e) {
+  if (onSortEvent(e)) return;
   const a = e.target.dataset.a;
   if (a === 'upload' && e.target.files.length) uploadFiles([...e.target.files]);
   if (a === 'folderColor') update((s) => { const fo = s.folders.find((x) => x.id === folderId()); if (fo) fo.color = e.target.value; });

@@ -905,3 +905,12 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .spot-add { background: none; color: inherit; cursor: pointer; }
 .spot-add:hover { background: color-mix(in srgb, var(--k) 25%, transparent); }
 
+
+/* sorting files (Folders and the course Files card) */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.file-sort { display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.file-sort .fs-by { display: inline-flex; align-items: center; gap: 0.3rem; }
+.file-sort select { width: auto; padding-right: 1.8rem; }
+.file-sort .fs-dir { white-space: nowrap; }
+.cf-sortrow { align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+.cf-sortrow .cf-hint { margin: 0; }

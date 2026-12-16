@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { toast, confirmBox, formData } from './ui.js';
 import { navigate, current } from './router.js';
 import { eventModal, courseModal } from './calendar.js';
-import { typeOf, openFile, uploadFiles, linkModal, dl } from './vault.js';
+import { typeOf, openFile, uploadFiles, linkModal, dl, sortFiles, sortControl, onSortEvent } from './vault.js';
 import { blobURL, delBlob } from './db.js';
 import { schedulePage, classModal, courseTimes, setWeek } from './schedule.js';
 import { overviewPage, semesterAction, bindSemesterDrag, pillCourses } from './semesters.js';
@@ -95,7 +95,7 @@ function coursePage(s, c) {
   const past = dates.filter((e) => e.done || e.date < today).reverse().slice(0, 3);
   const next = upcoming[0];
   const folder = folderFor('course', c.id);
-  const files = folder ? s.files.filter((f) => f.folderId === folder.id).sort((a, b) => b.addedAt - a.addedAt) : [];
+  const files = folder ? sortFiles(s.files.filter((f) => f.folderId === folder.id)) : [];
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
   const ncd = next && countdown(next.date);
 
@@ -153,7 +153,7 @@ function coursePage(s, c) {
             <button class="btn btn-sm" data-a="addLink">${icon('link')} Link</button>
             <button class="btn btn-sm btn-ghost" data-a="folder" data-id="${folder?.id || ''}" title="Open in Folders">${icon('open')}</button>
           </div></div>
-        <p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>
+        <div class="row between wrap cf-sortrow"><p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>${files.length > 1 ? sortControl() : ''}</div>
         <ul class="cf-list">${files.map((f) => {
           const t = typeOf(f);
           return `<li class="cf-row" data-a="open" data-id="${f.id}" tabindex="0" title="Open ${esc(f.name)}">
@@ -171,6 +171,7 @@ function coursePage(s, c) {
 const safeHost = (u) => { try { return new URL(u).hostname; } catch { return u || ''; } };
 
 async function onClick(e) {
+  if (onSortEvent(e)) return;
   const el = e.target.closest('[data-a]');
   if (!el || el.tagName === 'INPUT') return;
   const a = el.dataset.a, id = el.dataset.id;
@@ -228,6 +229,7 @@ async function onClick(e) {
 }
 
 function onChange(e) {
+  if (onSortEvent(e)) return;
   const a = e.target.dataset.a, id = e.target.dataset.id;
   if (a === 'toggleTask') update((s) => { const t = s.tasks.find((x) => x.id === id); if (t) t.done = e.target.checked; });
   if (a === 'toggleEv') update((s) => { const ev = s.events.find((x) => x.id === id); if (ev) ev.done = e.target.checked; });
