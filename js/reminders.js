@@ -56,7 +56,7 @@ function deliver(ev, lead) {
   let shown = false;
   if (s.settings.notifications && notifPermission() === 'granted') {
     try {
-      const n = new Notification(title, { body, tag: logKey(ev, lead), icon: 'icons/icon-192.png' });
+      const n = new Notification(title, { body, tag: logKey(ev, lead), icon: 'icons/cat-192.png' });
       n.onclick = () => { focus(); navigate('calendar'); n.close(); };
       shown = true;
     } catch { /* some mobile browsers require a service worker; fall back to banner */ }

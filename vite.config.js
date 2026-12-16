@@ -8,7 +8,7 @@ function serviceWorker() {
     name: 'nook-service-worker',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = Object.keys(bundle).concat(['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']);
+      const files = Object.keys(bundle).concat(['manifest.webmanifest', 'icons/cat-192.png', 'icons/cat-512.png', 'icons/cat-maskable-512.png', 'icons/cat-apple-touch.png']);
       const src = readFileSync('pwa/sw.js', 'utf8')
         .replace('__VERSION__', Date.now().toString(36))
         .replace('__PRECACHE__', JSON.stringify(files.map((f) => `./${f}`)));

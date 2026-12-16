@@ -10,7 +10,7 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
   - **The clock** shows the Pomodoro timer on its blank face: click to start or pause.
   - **The laptop** shows your manuscript, a course or today's calendar and classes on its screen, warped to the screen's angle.
   - **The lamp** cycles *warm → focus → off*.
-  - **The cat** naps on the desk. Click it and it wakes up, yawns and stretches, stands, and **walks** across the desk to another napping spot. The walk is a four-step cycle that faces the way it's going. It sits and purrs for a moment, then curls up and dozes off again. Its poses are in `assets/desk/cat-*.webp`. On the study desk its spots are the plan note, in front of the books, on the laptop keyboard and by the pencil. On your own picture it walks along the desk, away from the laptop screen. It stays where it went, even after a reload.
+  - **The cat** naps on the desk. Click it and it wakes up, yawns and stretches, stands, and **walks** across the desk to another napping spot. The walk is a four-step cycle that faces the way it's going. It sits and purrs for a moment, then curls up and dozes off again. Its poses are in `assets/desk/cat-*.webp`. On the study desk its spots are the notes by the mug, the book pile and the papers by the pens. On your own picture it walks along the desk, away from the laptop screen. It stays where it went, even after a reload.
   - **The notebook** opens the quick-note scratchpad, and **the mug** steams.
   - **Ambience.** Dust motes drift through the lamplight. Optional procedural ambience plays rain, room tone and the odd page turn.
   - **Clean desk** (on by default, `P` or the eye button toggles it): the desk shows no buttons, just the clock with your Pomodoro time. Move the mouse to the top edge (or tap it on a phone) and the top bar slides in. Laptop tabs appear when you hover the laptop. Reminder banners still show.
@@ -99,6 +99,8 @@ Then open <http://localhost:5173> (or the URL printed by your server).
 2. Open that address on your phone once while online.
 3. **iPhone (Safari):** Share → *Add to Home Screen*. **Android (Chrome):** ⋮ → *Install app* (or *Add to Home screen*).
 4. Open it from the home screen. It runs full screen and works offline. When you are online it picks up new versions by itself.
+
+> **Old lamp icon on an installed app?** Apps installed before the cat icon keep the old picture until the browser checks again. The icon files now have new names (`public/icons/cat-*.png`), so Chrome and Edge offer to update the icon the next time the app opens while online. If it still shows the lamp, uninstall the app (right-click the shortcut → *Uninstall*, or in the app: ⋮ → *Uninstall*) and install it again from the web address.
 
 The phone keeps its own copy of your data. Move data between devices with *Export backup* / *Import backup*, or *Back up to Drive* / *Restore from Drive*. To use Google sign-in from the phone address, add that address to your Client ID's *Authorized JavaScript origins*.
 
