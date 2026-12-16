@@ -100,7 +100,7 @@ function placeProps(sp) {
   put('deskClock', sp.clock, false);
   put('notebook', sp.notebook);
   put('coffee', sp.mug);
-  put('deskCat', sp.cat, false);
+  put('deskCat', catSpots(sp)[catIndex(sp)], false);
   const sb = sp.screen && screenBox(sp.screen);
   put('laptop', sb);
   if (sb) {
@@ -224,6 +224,73 @@ function activate(el, fn) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } });
 }
 
+/* ---------- the cat: click it and it trots to another napping spot on the desk ---------- */
+const CAT_RATIO = 766 / 1142; // the cat picture's height / width
+const catKey = () => String(bgKey(getState().settings));
+
+/** Napping spots on the picture: its home spot first, then a few more on the desk. */
+function catSpots(sp) {
+  const home = sp.cat;
+  if (!home) return [];
+  if (!getState().settings.customBg) {
+    // the study desk, picked by hand: plan note, in front of the books, on the keyboard, by the pencil
+    return [home, { x: 0.255, y: 0.485, w: 0.14 }, { x: 0.715, y: 0.585, w: 0.14 }, { x: 0.655, y: 0.72, w: 0.165 }];
+  }
+  // another picture: along the same edge of the desk, away from the laptop screen
+  const h = (w) => (w * CAT_RATIO * sp.iw) / sp.ih;
+  const xs = sp.screen ? sp.screen.map((p) => p[0]) : [], ys = sp.screen ? sp.screen.map((p) => p[1]) : [];
+  const clear = (s) => !xs.length || s.x + s.w < Math.min(...xs) || s.x > Math.max(...xs) || s.y + h(s.w) < Math.min(...ys) || s.y > Math.max(...ys);
+  const out = [home];
+  for (const f of [0.08, 0.3, 0.52, 0.74]) {
+    const s = { x: Math.min(1 - home.w, f), y: home.y, w: home.w };
+    if (clear(s) && out.every((o) => Math.abs(o.x - s.x) > home.w * 0.9)) out.push(s);
+  }
+  return out;
+}
+function catIndex(sp) {
+  const c = getState().settings.catSpot;
+  return c && c.key === catKey() && c.i < catSpots(sp).length ? c.i : 0;
+}
+
+let catBusy = false, catSleep;
+const catLines = ['mrrp ♥', '*stretches*', 'brb, new nap spot', '*pitter patter*', 'this looks comfy…', 'purrrr…'];
+let catLine = 0;
+function walkCat(cat) {
+  const sp = shownSpots;
+  const list = sp ? catSpots(sp) : [];
+  if (catBusy || list.length < 2) return;
+  catBusy = true;
+  clearTimeout(catSleep);
+  const cur = catIndex(sp);
+  const others = list.map((_, i) => i).filter((i) => i !== cur);
+  const next = others[Math.floor(Math.random() * others.length)];
+  const from = list[cur], to = list[next];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  cat.style.setProperty('--dir', to.x >= from.x ? 1 : -1);
+  cat.classList.remove('settle');
+  cat.classList.add('pet', 'waking');
+  bubble(cat, catLines[catLine++ % catLines.length]);
+  const pctv = (v) => `${v * 100}%`;
+  setTimeout(() => {
+    cat.classList.remove('waking');
+    cat.classList.add('walking');
+    const dist = Math.hypot(to.x - from.x, (to.y - from.y) * 0.56);
+    const anim = cat.animate(
+      [{ left: pctv(from.x), top: pctv(from.y), width: pctv(from.w) }, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) }],
+      { duration: reduce ? 1 : Math.max(1300, dist * 4200), easing: 'ease-in-out', fill: 'forwards' });
+    anim.onfinish = () => {
+      Object.assign(cat.style, { left: pctv(to.x), top: pctv(to.y), width: pctv(to.w) });
+      anim.cancel();
+      cat.classList.remove('walking');
+      cat.classList.add('settle');
+      update((s) => (s.settings.catSpot = { key: catKey(), i: next }), { silent: true });
+      audio.purr();
+      catBusy = false;
+      catSleep = setTimeout(() => cat.classList.remove('pet', 'settle'), 2400); // curls up and dozes off again
+    };
+  }, reduce ? 0 : 480);
+}
+
 export function cycleLamp() {
   const order = ['warm', 'focus', 'off'];
   const cur = getState().settings.lamp;
@@ -241,15 +308,7 @@ function wireProps(root) {
   });
 
   const cat = $('#deskCat', root);
-  const catLines = ['mrrp ♥', 'purrrr…', '*slow blink*', '…5 more minutes', '*stretches*'];
-  let ci = 0;
-  let petTimer;
-  activate(cat, () => {
-    cat.classList.remove('pet'); void cat.offsetWidth; cat.classList.add('pet');
-    clearTimeout(petTimer); petTimer = setTimeout(() => cat.classList.remove('pet'), 2600);
-    audio.purr();
-    bubble(cat, catLines[ci++ % catLines.length]);
-  });
+  activate(cat, () => walkCat(cat));
 
   activate($('#deskClock', root), () => timer.toggle());
   activate($('#notebook', root), () => { audio.pageTurn(); toggleScratchpad(true); });

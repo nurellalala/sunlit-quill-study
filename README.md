@@ -10,7 +10,7 @@ A single-page app for studying and writing at a cosy painted desk. It combines:
   - **The clock** shows the Pomodoro timer on its blank face: click to start or pause.
   - **The laptop** shows your manuscript, a course or today's calendar and classes on its screen, warped to the screen's angle.
   - **The lamp** cycles *warm → focus → off*.
-  - **The cat** curls up on the desk and wakes up when you pet it (it purrs, with synthesized sound).
+  - **The cat** naps on the desk. Click it and it wakes up, stretches, trots across the desk to another napping spot, purrs and dozes off again. On the study desk its spots are the plan note, in front of the books, on the laptop keyboard and by the pencil. On your own picture it walks along the desk, away from the laptop screen. It stays where it went, even after a reload.
   - **The notebook** opens the quick-note scratchpad, and **the mug** steams.
   - **Ambience.** Dust motes drift through the lamplight. Optional procedural ambience plays rain, room tone and the odd page turn.
   - **Clean desk** (on by default, `P` or the eye button toggles it): the desk shows no buttons, just the clock with your Pomodoro time. Move the mouse to the top edge (or tap it on a phone) and the top bar slides in. Laptop tabs appear when you hover the laptop. Reminder banners still show.
