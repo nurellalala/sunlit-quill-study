@@ -1,11 +1,12 @@
 // Compile: the finished manuscript as one file. PDF (through the print window: "Save as PDF"),
-// Word (.doc that Word, Google Docs and LibreOffice open), or plain text. A title page, a table of contents,
+// E-book (.epub, see js/epub.js), Word (.doc that Word, Google Docs and LibreOffice open), or plain text. A title page, a table of contents,
 // chapter titles, each chapter on a new page, and the book's page style (alignment, spacing, indents).
 // The choices are kept per book in b.compile; the author's name in b.author.
 import { getState, update, byId } from './store.js';
-import { esc, download } from './util.js';
+import { esc, uid, download } from './util.js';
 import { chapterHtml } from './editor.js';
 import { modal, toast } from './ui.js';
+import { compileEpub } from './epub.js';
 
 const FONTS = {
   serif: ['Book serif', "Georgia, 'Times New Roman', serif"],
@@ -92,7 +93,7 @@ export function compileModal(bookId, page) {
     body: `<div class="cmp-grid">
       <div>
         <p class="cmp-h">Format</p>
-        <div class="cmp-fmts">${[['pdf', 'PDF', 'Opens the print window: choose “Save as PDF”'], ['doc', 'Word (.doc)', 'Opens in Word, Google Docs, LibreOffice'], ['txt', 'Plain text (.txt)', 'Just the words']].map(([v, l, h]) => `<label class="cmp-fmt"><input type="radio" name="fmt" value="${v}" ${o.fmt === v ? 'checked' : ''}><span><strong>${l}</strong><small>${h}</small></span></label>`).join('')}</div>
+        <div class="cmp-fmts">${[['pdf', 'PDF', 'Opens the print window: choose “Save as PDF”'], ['doc', 'Word (.doc)', 'Opens in Word, Google Docs, LibreOffice'], ['epub', 'E-book (.epub)', 'Apple Books, Google Play Books, Kindle, Kobo; your cover picture as its cover'], ['txt', 'Plain text (.txt)', 'Just the words']].map(([v, l, h]) => `<label class="cmp-fmt"><input type="radio" name="fmt" value="${v}" ${o.fmt === v ? 'checked' : ''}><span><strong>${l}</strong><small>${h}</small></span></label>`).join('')}</div>
         <p class="cmp-h">Include</p>
         ${opt('titlePage', 'Title page', 'title, tagline, author')}
         <label class="field cmp-author"><span>Author name</span><input class="input" name="author" value="${esc(b.author || '')}" placeholder="Your name or pen name"></label>
@@ -114,6 +115,8 @@ export function compileModal(bookId, page) {
         const w = b.chapters.filter((c) => on.includes(c.id)).reduce((a, c) => a + words(c), 0);
         r.querySelector('.cmp-total').textContent = `${on.length} of ${b.chapters.length} chapters · ${w.toLocaleString()} words`;
         r.querySelector('.cmp-author').classList.toggle('off', !r.querySelector('[name=titlePage]').checked);
+        const fmt = r.querySelector('[name=fmt]:checked')?.value;
+        r.querySelector('[name=paper]').closest('.field').classList.toggle('off', fmt === 'epub' || fmt === 'txt');
       };
       r.addEventListener('change', total);
       r.addEventListener('click', (e) => { const a = e.target.closest('[data-cmp]'); if (a) { r.querySelectorAll('[data-chid]').forEach((x) => { x.checked = a.dataset.cmp === 'all'; }); total(); } });
@@ -123,7 +126,7 @@ export function compileModal(bookId, page) {
       { label: 'Cancel', kind: 'ghost' },
       {
         label: 'Compile', kind: 'primary',
-        onClick: (r) => {
+        onClick: async (r) => {
           const get = (n) => r.querySelector(`[name="${n}"]`);
           const next = {
             fmt: r.querySelector('[name=fmt]:checked')?.value || 'pdf',
@@ -133,9 +136,11 @@ export function compileModal(bookId, page) {
           };
           if (next.skip.length === b.chapters.length) { toast('Pick at least one chapter.', { kind: 'error' }); return false; }
           const author = get('author').value.trim();
-          update((s) => { const bk = s.books.find((x) => x.id === b.id); if (bk) { bk.compile = next; bk.author = author; } }, { silent: true });
+          update((s) => { const bk = s.books.find((x) => x.id === b.id); if (bk) { bk.compile = next; bk.author = author; bk.epubId ||= crypto.randomUUID?.() || `${uid()}-${uid()}`; } }, { silent: true });
           const bk = byId('books', b.id);
-          if (next.fmt === 'txt') download(fileName(bk, 'txt'), new Blob([compileText(bk, next)], { type: 'text/plain;charset=utf-8' }));
+          if (next.fmt === 'epub') {
+            try { download(fileName(bk, 'epub'), await compileEpub(bk, page, next)); } catch (err) { toast(`The e-book couldn't be made: ${err.message}`, { kind: 'error' }); return; }
+          } else if (next.fmt === 'txt') download(fileName(bk, 'txt'), new Blob([compileText(bk, next)], { type: 'text/plain;charset=utf-8' }));
           else if (next.fmt === 'doc') download(fileName(bk, 'doc'), new Blob(['\ufeff', compileHtml(bk, page, next, { word: true })], { type: 'application/msword' }));
           else printHtml(compileHtml(bk, page, next));
           if (next.fmt !== 'pdf') toast(`Saved ${fileName(bk, next.fmt)}.`, { kind: 'success', timeout: 3000 });

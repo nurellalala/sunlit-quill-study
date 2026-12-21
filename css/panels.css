@@ -1156,7 +1156,7 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .cmp-fmt:has(input:checked) { border-color: var(--brass); background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px var(--brass); }
 .cmp-fmt span { display: grid; } .cmp-fmt small { opacity: .7; }
 .compile-modal .check-row { display: flex; margin: .35rem 0; }
-.cmp-author { margin: .2rem 0 .5rem 1.6rem; } .cmp-author.off { opacity: .45; }
+.cmp-author { margin: .2rem 0 .5rem 1.6rem; } .compile-modal .off { opacity: .45; }
 .cmp-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .5rem; }
 .cmp-chapters { margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; }
 .cmp-chapters .check-row { width: 100%; } .cmp-chapters .check-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
