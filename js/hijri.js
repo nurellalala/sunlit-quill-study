@@ -18,7 +18,11 @@ export const hijriAdjust = () => +getState().settings.hijriAdjust || 0;
 const cache = new Map();
 /** { day, month, year } for a 'YYYY-MM-DD' date, or null when Hijri dates are off. */
 export function hijri(date) {
-  if (!hijriOn()) return null;
+  return hijriOn() ? hijriAny(date) : null;
+}
+/** The same, even with Hijri dates hidden on the calendar (for Ramadan in the haid tracker). */
+export function hijriAny(date) {
+  if (!fmt) return null;
   const adj = hijriAdjust();
   const key = `${date}|${adj}`;
   if (!cache.has(key)) {

@@ -1,5 +1,6 @@
 // Book Creation Studio: projects, manuscript editor, character vault. (Playlists have their own section: music.js)
 import { getState, update, subscribe, byId, bookWords, ensureFolder, folderFor, forgetBook } from './store.js';
+import { compileModal } from './compile.js';
 import { TOOLBAR, chapterHtml, sanitize, htmlToText, textToHtml, runCommand, paintToolbar, onPaste, applySize, smartDashes } from './editor.js';
 import { $, esc, uid, fmtNum, wordCount, todayStr, addDays, ymd, fmtDate, meter } from './util.js';
 import { icon } from './icons.js';
@@ -356,6 +357,7 @@ function manuscript(b) {
         <span class="toc-tools"><button class="icon-btn xs" data-a="chUp" data-id="${c.id}" ${i ? '' : 'disabled'} aria-label="Move up">${icon('up')}</button>
         <button class="icon-btn xs" data-a="chDown" data-id="${c.id}" ${i < b.chapters.length - 1 ? '' : 'disabled'} aria-label="Move down">${icon('down')}</button></span></li>`).join('')}</ol>
       <div class="toc-foot"><p class="muted small">Total: <strong data-live="words">${fmtNum(bookWords(b))}</strong> words</p>
+        <button class="btn btn-sm btn-primary toc-compile" data-a="compile" title="Put every chapter together as one PDF, Word or text file">${icon('download')} Compile</button>
         ${b.chapters.length > 3 ? `<button class="btn btn-sm" data-a="addChapter" title="Add a chapter at the end">${icon('plus')} New chapter</button>` : ''}</div>
     </div>
     ${ch ? `<div class="ms-editor">
@@ -542,6 +544,7 @@ async function onClick(e) {
     case 'openFolder': return navigate('vault', id);
     case 'logWords': return logWords(b);
     case 'chapter': ui.chapterId = id; return render();
+    case 'compile': return compileModal(b.id, pageOf(b));
     case 'addChapter': {
       const nid = uid();
       update(() => b.chapters.push({ id: nid, title: `Chapter ${b.chapters.length + 1}`, text: '', html: '' }));

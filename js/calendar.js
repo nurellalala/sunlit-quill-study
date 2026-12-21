@@ -12,6 +12,7 @@ import { modal, toast, confirmBox, formData } from './ui.js';
 import { currentSemester, BREAKS, breakOn, studyStart, semesterOn } from './semesters.js';
 import { hijri, hijriRange, hijriLabel, hijriSupported, hijriOn, hijriAdjust, islamicDay } from './hijri.js';
 import { navigate, current } from './router.js';
+import { haidCard, haidAction, haidDay } from './haid.js';
 import { enableNotifications, disableNotifications, notifPermission, checkReminders } from './reminders.js';
 
 let root;
@@ -144,6 +145,7 @@ export function render() {
       </div>
       <div class="cal-side">
         ${agenda()}
+        ${haidCard()}
         ${tracker()}
       </div>
     </div>
@@ -189,7 +191,8 @@ function cell(date, outside, row) {
   const total = all.length + here.length;
   const room = Math.max(1, 3 - row.lanes);
   const extra = Math.max(0, all.length - room) + hiddenSpans;
-  const cls = [date === todayStr() && 'today', date === ui.selected && 'selected', outside && 'outside', total && 'has'].filter(Boolean).join(' ');
+  const hd = haidDay(date);
+  const cls = [date === todayStr() && 'today', date === ui.selected && 'selected', outside && 'outside', total && 'has', hd && `haid-${hd}`].filter(Boolean).join(' ');
   return `<button class="day ${cls}" data-a="day" data-d="${date}" aria-label="${fmtDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${total} items">
     <span class="dnum">${parseYmd(date).getDate()}</span>${hjCell(date, date === row.rowStart)}
     ${row.lanes ? `<span class="spans">${lanes}</span>` : ''}
@@ -233,7 +236,8 @@ function week() {
     const { evs, tasks, gevs, iday } = itemsOn(d);
     const here = items.filter((it) => covers(it, d));
     const spans = Array.from({ length: lanes }, (_, l) => { const it = here.find((x) => x.lane === l); return it ? spanPiece(it, d, { rowStart, rowEnd, cls: 'wev' }) : '<span class="wspan-gap"></span>'; }).join('');
-    return `<div class="wcol ${d === todayStr() ? 'today' : ''} ${d === ui.selected ? 'selected' : ''}">
+    const hd = haidDay(d);
+    return `<div class="wcol ${d === todayStr() ? 'today' : ''} ${d === ui.selected ? 'selected' : ''} ${hd ? `haid-${hd}` : ''}">
       <button class="wcol-head" data-a="day" data-d="${d}"><span>${WEEKDAYS[i]}</span><strong>${parseYmd(d).getDate()}</strong>${hijri(d) ? `<small class="hj-w">${hijri(d).day} ${esc(hijri(d).month)}</small>` : ''}</button>
       <div class="wcol-body">
         ${lanes ? `<div class="wspans">${spans}</div>` : ''}
@@ -460,6 +464,7 @@ async function onClick(e) {
   if (!el) return;
   const a = el.dataset.a, id = el.dataset.id;
   if (el.tagName === 'INPUT') return; // checkboxes handled in change
+  if (haidAction(a)) return;
   switch (a) {
     case 'mode': ui.mode = el.dataset.v; return render();
     case 'prev': case 'next': {

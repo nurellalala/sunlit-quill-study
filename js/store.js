@@ -79,6 +79,8 @@ function defaults() {
     sprints: [],
     studyLog: [],
     reminderLog: {},
+    // haid (period) log and qada' fasts, see js/haid.js. Stays on this device (and in backups), never sent to Google.
+    haid: { marks: true, periods: [], qada: [], adjust: {} },
   };
 }
 
@@ -246,6 +248,7 @@ function merge(base, saved) {
   out.settings = { ...base.settings, ...(saved.settings || {}) };
   delete out.settings.bgMode; delete out.settings.sceneV; // old library backgrounds are gone: everyone gets a desk picture
   out.timer = { ...base.timer, ...(saved.timer || {}) };
+  out.haid = { ...base.haid, ...(saved.haid || {}) };
   for (const k of Object.keys(base)) if (Array.isArray(base[k]) && !Array.isArray(out[k])) out[k] = [];
   return prune(out);
 }
