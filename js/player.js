@@ -12,7 +12,8 @@ const audio = new Audio();
 audio.preload = 'auto';
 const listeners = new Set();
 export const onPlayer = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); saveNow(); };
+let keep = null, lastPlayingAt = 0; // the background hum (see keepAwake)
+const emit = () => { listeners.forEach((fn) => fn(state())); mediaSession(); saveNow(); keepAwake(); };
 
 const st = { plId: null, order: [], pos: 0, playing: false, embed: null, startedBy: '' };
 let ctl = null; // remote control for the docked Spotify/YouTube/SoundCloud player (js/embedctl.js)
@@ -161,7 +162,31 @@ function stopAudio() { audio.pause(); audio.removeAttribute('src'); audio.load()
 /* the now-playing bar hands over the docked player's remote control, and reports its play/pause */
 let pendingPlay = false;
 export function setEmbedControl(c) { ctl = c; if (pendingPlay && c?.controllable) { pendingPlay = false; c.play(); } emit(); }
-export function embedState(playing) { if (st.embed && st.playing !== playing) { st.playing = playing; emit(); } }
+export function embedState(playing) { if (playing) lastPlayingAt = Date.now(); if (st.embed && st.playing !== playing) { st.playing = playing; emit(); } }
+
+/* Keeping the next song coming while the app is in the background. A Spotify / YouTube song plays inside
+   that service's player, so to the browser this page itself looks silent, and once the app is behind
+   another one the browser slows its timers so much that the next song waits until you come back.
+   While such a list plays (and for a short while after a song ends), the page plays a 20 Hz hum far
+   below hearing (-40 dB), which keeps it counted as playing and its timers on time. */
+function hum() {
+  const rate = 8000, n = rate; // one second, a whole number of 20 Hz waves, so the loop is seamless
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 20 * i) / rate) * 330), true);
+  const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+  a.loop = true; a.preload = 'auto';
+  return a;
+}
+function keepAwake() {
+  const want = !!(st.embed && st.order.length && (st.playing || Date.now() - lastPlayingAt < 45000));
+  if (want) { keep ||= hum(); if (keep.paused) keep.play().catch(() => {}); }
+  else if (keep && !keep.paused) keep.pause();
+}
+setInterval(keepAwake, 3000);
+export const _keepAwakeOn = () => !!keep && !keep.paused; // for tests
 
 /** Jump to a song in the queue. */
 export function jumpTo(trackId) {
