@@ -84,7 +84,16 @@ export function mountStudio(el) {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addGenre(e.target); }
     if (e.key === 'Backspace' && !e.target.value) { const b = book(); const gs = genresOf(b); if (gs.length) { gs.pop(); update(() => (b.genre = gs.join(', '))); setTimeout(() => root.querySelector('.genre-input')?.focus(), 0); } }
   });
-  subscribe(() => isActive() && render());
+  // repaint only when something the studio shows has changed: the timer starting, a reminder or a song
+  // changing elsewhere in the app no longer repaints the page (which sent the manuscript back to its top)
+  let lastSig = '';
+  subscribe((st) => {
+    if (!isActive()) return;
+    const sig = studioSig(getState());
+    if (sig === lastSig) return;
+    lastSig = sig;
+    render();
+  });
 }
 
 const isActive = () => current().view === 'studio';
@@ -121,6 +130,8 @@ function paintZoom() {
   const v = root.querySelector('.tb-zoom-val');
   if (v) v.textContent = `${z}%`;
 }
+const studioSig = (s) => JSON.stringify([s.settings.activeBookId, s.settings.editorZoom, s.characters, s.folders.length, s.playlists.length,
+  s.books.map((b) => ({ ...b, chapters: b.chapters.map((c) => [c.id, c.title, (c.text || '').length]), synopsis: 0, synopsisHtml: 0 }))]);
 const book = () => byId('books', getState().settings.activeBookId) || getState().books[0] || null;
 const tab = () => (TABS.some(([k]) => k === current().sub) ? current().sub : 'overview');
 // Book Studio opens on the bookshelf (#/studio); a book opens when you pick its spine (#/studio/overview …)
@@ -133,6 +144,9 @@ export function render() {
   const b = book();
   if (onShelf() || !b) { root.innerHTML = shelfView(s); hydrateCovers(); return; }
   const scrollY = root.querySelector('.studio-main')?.scrollTop || 0;
+  // where you were in the page and in the chapter, kept through a repaint
+  const oldMs = root.querySelector('.manuscript'), msKey = `${b.id}|${ui.chapterId}`;
+  const msTop = oldMs && root.dataset.ms === msKey ? oldMs.scrollTop : null, viewTop = root.scrollTop;
   root.innerHTML = `
     <div class="view-head">
       <div><p class="eyebrow"><button class="link-btn back-shelf" data-a="toShelf">${icon('left')} Bookshelf</button> · Book Creation Studio</p><h1>${b ? esc(b.title) : 'Your books'}</h1></div>
@@ -146,6 +160,9 @@ export function render() {
       <section class="studio-main">${!b ? emptyStudio() : tab() === 'manuscript' ? manuscript(b) : tab() === 'characters' ? characters(b) : overview(b)}</section>
     </div>`;
   root.querySelector('.studio-main').scrollTop = scrollY;
+  const newMs = root.querySelector('.manuscript');
+  root.dataset.ms = newMs ? `${b.id}|${ui.chapterId}` : '';
+  if (newMs && msTop != null && root.dataset.ms === msKey) { root.scrollTop = viewTop; requestAnimationFrame(() => { newMs.scrollTop = msTop; }); }
   paintZoom();
   hydrateCovers();
 }

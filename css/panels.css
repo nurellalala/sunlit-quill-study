@@ -1096,3 +1096,13 @@ a.wev.gev { text-decoration: none; color: inherit; }
 /* quotes in the manuscript follow the page size and zoom (not the fixed size of character-card quotes) */
 .manuscript blockquote { font-size: var(--page-fs); line-height: inherit; }
 .lt-ms blockquote { font-size: inherit; line-height: inherit; }
+
+/* semester breaks (in the semester form) */
+.brk-edit { margin-top: .9rem; padding-top: .8rem; border-top: 1px dashed var(--line, #0002); }
+.brk-edit .row.gap-xs { flex-wrap: wrap; justify-content: flex-end; }
+.brk-list { display: grid; gap: .4rem; margin-top: .4rem; }
+.brk-row { display: grid; grid-template-columns: auto 1fr auto auto auto auto; gap: .4rem; align-items: center; }
+.brk-row .input { min-width: 0; padding: .35rem .5rem; }
+.brk-dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); }
+@media (max-width: 640px) { .brk-row { grid-template-columns: auto 1fr auto; } .brk-row [data-f=name] { grid-column: 2 / 4; } }
+.pill.span.brk, .wev.span.brk { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 34%, transparent) 0 6px, color-mix(in srgb, var(--c) 20%, transparent) 6px 12px); color: inherit; font-style: italic; }

@@ -11,6 +11,7 @@ import { getState, update, subscribe, byId } from './store.js';
 import { toast } from './ui.js';
 import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
+import { breakOn, studyStart } from './semesters.js';
 
 const SCOPES = {
   calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.app.created email', // .readonly: see every calendar; .app.created: make and fill the app's own “nurel’s nook” calendar
@@ -187,7 +188,7 @@ const courseLabel = (id) => { const c = id && byId('courses', id); return c ? [c
 const NOTE = 'Added from nurel’s nook';
 
 /** Everything the app sends to Google, as { key: event body }. */
-function wanted() {
+export function wanted() {
   const s = getState();
   const out = {};
   for (const ev of s.events) {
@@ -209,10 +210,14 @@ function wanted() {
     const c = byId('courses', cl.courseId);
     const sem = c && s.semesters.find((x) => x.id === c.semesterId);
     if (!c || !sem?.start || !sem?.end || sem.end < sem.start) continue; // classes repeat between the semester's dates
+    // classes stop at the study break (only finals after it) and skip holidays and the mid-sem break
+    const last = studyStart(sem) && studyStart(sem) <= sem.end ? ymd(addDays(parseYmd(studyStart(sem)), -1)) : sem.end;
     let first = parseYmd(sem.start);
-    while (first.getDay() !== cl.day) first = addDays(first, 1);
+    while (first.getDay() !== cl.day || breakOn(sem, ymd(first))) first = addDays(first, 1);
     const day = ymd(first);
-    if (day > sem.end) continue;
+    if (day > last) continue;
+    const offDays = [];
+    for (let d = addDays(first, 7); ymd(d) <= last; d = addDays(d, 7)) if (breakOn(sem, ymd(d))) offDays.push(ymd(d));
     const label = `${c.code || c.name}${cl.kind ? ` ${cl.kind}` : ''}${cl.title ? ` · ${cl.title}` : ''}`;
     const one = (date, online, link, note, o = {}) => ({
       summary: `${label}${o.suffix || ''}${online ? ' (online)' : ''}`,
@@ -224,11 +229,12 @@ function wanted() {
     });
     // days that differ from the usual (cancelled, or online/in person that day) are left out of the
     // weekly series; the online/in-person ones come back as their own event
-    const changed = Object.entries(cl.changes || {}).filter(([d, ch]) => ch.status !== 'note' && d >= day && d <= sem.end && parseYmd(d).getDay() === cl.day);
+    const changed = Object.entries(cl.changes || {}).filter(([d, ch]) => ch.status !== 'note' && d >= day && d <= last && parseYmd(d).getDay() === cl.day && !breakOn(sem, d));
+    const ex = [...new Set([...changed.map(([d]) => d), ...offDays])].sort();
     out[`class:${cl.id}`] = {
       ...one(day, !!cl.online, cl.link, ''),
-      recurrence: [`RRULE:FREQ=WEEKLY;UNTIL=${sem.end.replace(/-/g, '')}T235959Z`,
-        ...(changed.length ? [`EXDATE;TZID=${tz()}:${changed.map(([d]) => `${d.replace(/-/g, '')}T${cl.start.replace(':', '')}00`).join(',')}`] : [])],
+      recurrence: [`RRULE:FREQ=WEEKLY;UNTIL=${last.replace(/-/g, '')}T235959Z`,
+        ...(ex.length ? [`EXDATE;TZID=${tz()}:${ex.map((d) => `${d.replace(/-/g, '')}T${cl.start.replace(':', '')}00`).join(',')}`] : [])],
     };
     for (const [d, ch] of changed) {
       const r = ch.status === 'cancelled' && ch.replacement;

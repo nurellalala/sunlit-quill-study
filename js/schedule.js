@@ -2,7 +2,7 @@
 // Shown in Courses at #/courses/schedule, and today's classes appear on the laptop.
 import { getState, update } from './store.js';
 import { esc, uid, fmtTime, ymd, parseYmd, addDays, todayStr, fmtDate } from './util.js';
-import { currentSemester } from './semesters.js';
+import { currentSemester, noClasses } from './semesters.js';
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
 
@@ -27,6 +27,7 @@ const sem = (cl) => { const c = courseOf(cl); return c && getState().semesters.f
 /** Whether a class runs in the term of a date: between its semester's dates, or (no dates) in the current semester. */
 export function inTerm(cl, date) {
   const m = sem(cl);
+  if (noClasses(m, date)) return false; // a holiday or break, or the study break and the exams after it
   if (m?.start && m?.end) return m.start <= date && date <= m.end;
   const cur = currentSemester();
   return !cur || !m || m.id === cur.id;

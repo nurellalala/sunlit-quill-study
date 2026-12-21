@@ -9,7 +9,7 @@ const tShort = (t) => fmtTime(t).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLower
 const tSpan = (x) => (x.time ? (x.endTime && x.endTime !== x.time ? `${tShort(x.time)}–${tShort(x.endTime)}` : tShort(x.time)) : '');
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
-import { currentSemester } from './semesters.js';
+import { currentSemester, BREAKS, breakOn, studyStart, semesterOn } from './semesters.js';
 import { hijri, hijriRange, hijriLabel, hijriSupported, hijriOn, hijriAdjust, islamicDay } from './hijri.js';
 import { navigate, current } from './router.js';
 import { enableNotifications, disableNotifications, notifPermission, checkReminders } from './reminders.js';
@@ -42,16 +42,45 @@ function courseForCal(name) {
   const n = norm(name);
   return n ? getState().courses.find((c) => (c.code && norm(c.code) === n) || norm(c.name) === n) || null : null;
 }
-const evCourse = (e) => (e.courseId ? byId('courses', e.courseId) : null);
+/* a course named in an event's title ("MAT560 Lecture", "Test 1 — Discrete Maths"): its code, or its full name */
+export function courseInText(text) {
+  const n = norm(text);
+  if (!n) return null;
+  let best = null, len = 0;
+  for (const c of getState().courses) {
+    for (const k of [norm(c.code), norm(c.name)]) if (k.length >= 4 && k.length > len && n.includes(k)) { best = c; len = k.length; }
+  }
+  return best;
+}
+const evCourse = (e) => (e.courseId ? byId('courses', e.courseId) : courseInText(e.title));
 const evColor = (e) => evCourse(e)?.color || CATEGORIES[e.category]?.color || '#c9a25e';
-const gColor = (g) => courseForCal(g.cal)?.color || g.color || '#4285f4';
+const gCourse = (g) => courseForCal(g.cal) || courseInText(g.title);
+const gColor = (g) => gCourse(g)?.color || g.color || '#4285f4';
+
+/* Breaks: a course's Google events that look like classes are hidden on holidays and breaks; from the
+   study break on only the final papers stay. Tests, quizzes and deadlines still show during a break. */
+const FINAL = /\b(final|exam|examination|peperiksaan|paper|kertas)\b/i;
+const ASSESS = /\b(final|exam|examination|peperiksaan|paper|kertas|test|quiz|kuiz|ujian|assignment|tugasan|due|deadline|submi\w*|project|projek|presentation|pembentangan|viva)\b/i;
+function gShown(g, date) {
+  const c = gCourse(g);
+  if (!c) return true;
+  const sem = semesterOn(date, getState().semesters.find((x) => x.id === c.semesterId));
+  if (!sem) return true;
+  const st = studyStart(sem);
+  if (st && date >= st) return FINAL.test(g.title);
+  return !breakOn(sem, date) || ASSESS.test(g.title);
+}
+/** Breaks of every semester touching from..to, as bars. */
+const breakItems = (from, to) => getState().semesters.flatMap((m) => (m.breaks || []).filter((b) => b.start && b.start <= to && (b.end || b.start) >= from)
+  .map((b) => ({ kind: 'brk', id: b.id, title: b.name || BREAKS[b.kind]?.label || 'Break', date: b.start, end: b.end || b.start, color: BREAKS[b.kind]?.color || '#999' })));
 
 /** Multi-day items (your dates + Google events) touching from..to, each given a lane (row) so bars line up. */
 function spanItems(from, to) {
   const s = getState();
   const items = [
     ...s.events.filter(isMulti).filter((e) => e.date <= to && e.endDate >= from).map((e) => ({ kind: 'ev', id: e.id, title: e.title, date: e.date, end: e.endDate, time: e.time, color: evColor(e), done: e.done, important: e.important })),
-    ...(s.googleEvents || []).filter(isMulti).filter((g) => g.date <= to && g.endDate >= from).map((g) => ({ kind: 'g', id: g.id, title: g.title, date: g.date, end: g.endDate, time: g.time, color: gColor(g), link: g.link, cal: g.cal })),
+    ...breakItems(from, to),
+    ...(s.googleEvents || []).filter(isMulti).filter((g) => g.date <= to && g.endDate >= from && gShown(g, g.date)).map((g) => ({ kind: 'g', id: g.id, title: g.title, date: g.date, end: g.endDate, time: g.time, color: gColor(g), link: g.link, cal: g.cal })),
   ].sort((a, z) => a.date.localeCompare(z.date) || z.end.localeCompare(a.end) || a.title.localeCompare(z.title));
   const laneEnd = [];
   for (const it of items) {
@@ -68,8 +97,8 @@ function spanPiece(it, date, { rowStart, rowEnd, cls = 'pill' }) {
   const start = date === it.date, end = date === it.end;
   const from = start || date === rowStart, to = end || date === rowEnd;
   const n = dayCount(it.date, date), total = dayCount(it.date, it.end);
-  const attrs = it.kind === 'g' ? `data-a="glink" data-href="${esc(it.link)}"` : `data-a="edit" data-id="${it.id}"`;
-  return `<span class="${cls} span ${start ? 'start' : ''} ${end ? 'end' : ''} ${from ? 'from' : 'join-l'} ${to ? 'to' : 'join-r'} ${it.done ? 'done' : ''}" style="--c:${it.color}" ${attrs}
+  const attrs = it.kind === 'g' ? `data-a="glink" data-href="${esc(it.link)}"` : it.kind === 'brk' ? '' : `data-a="edit" data-id="${it.id}"`;
+  return `<span class="${cls} span ${it.kind === 'brk' ? 'brk' : ''} ${start ? 'start' : ''} ${end ? 'end' : ''} ${from ? 'from' : 'join-l'} ${to ? 'to' : 'join-r'} ${it.done ? 'done' : ''}" style="--c:${it.color}" ${attrs}
     title="${esc(it.title)} · ${esc(rangeLabel({ date: it.date, endDate: it.end }))} (day ${n} of ${total})"><span class="sp-t">${it.important ? '◆ ' : ''}${esc(it.title)}</span><small class="sp-n">day ${n}/${total}</small></span>`;
 }
 
@@ -77,7 +106,7 @@ function itemsOn(date) {
   const s = getState();
   const evs = s.events.filter((e) => e.date === date && !isMulti(e)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const tasks = s.tasks.filter((t) => t.due === date);
-  const gevs = googleOn(date);
+  const gevs = googleOn(date).filter((g) => gShown(g, date));
   return { evs, tasks, gevs, iday: islamicDay(date, gevs.map((g) => g.title)) };
 }
 
@@ -132,7 +161,7 @@ function legend(from, to) {
   for (const e of s.events) if (inRange(e.date, e.endDate)) { const c = evCourse(e); if (c) addCourse(c); else if (CATEGORIES[e.category]) types.set(e.category, CATEGORIES[e.category]); }
   let tasks = false;
   for (const t of s.tasks) if (t.due && inRange(t.due)) { addCourse(byId('courses', t.courseId)); tasks = true; }
-  for (const g of s.googleEvents || []) if (inRange(g.date, g.endDate)) { const c = courseForCal(g.cal); if (c) addCourse(c); else gcals.set(g.cal || 'Google Calendar', g.color || '#4285f4'); }
+  for (const g of s.googleEvents || []) if (inRange(g.date, g.endDate)) { const c = gCourse(g); if (c) addCourse(c); else gcals.set(g.cal || 'Google Calendar', g.color || '#4285f4'); }
   let iday = false;
   if (hijriOn()) for (let d = parseYmd(from); ymd(d) <= to; d = addDays(d, 1)) if (islamicDay(ymd(d))) { iday = true; break; }
   const chip = (color, label, title = '') => `<span${title ? ` title="${esc(title)}"` : ''}><i style="background:${esc(color)}"></i>${esc(label)}</span>`;
@@ -229,6 +258,7 @@ function agenda() {
       ${multi.map((it) => {
         const e = it.kind === 'ev' ? byId('events', it.id) : null;
         const when = `${rangeLabel({ date: it.date, endDate: it.end })} · day ${dayCount(it.date, ui.selected)} of ${dayCount(it.date, it.end)}`;
+        if (it.kind === 'brk') return `<li class="ag-span" style="--c:${it.color}"><span class="g-badge" style="background:${it.color}">☼</span><div class="ag-main"><strong>${esc(it.title)}</strong><small>${when} · no classes</small></div></li>`;
         return e ? `<li class="${e.done ? 'done' : ''} ag-span" style="--c:${it.color}">
           <label class="check"><input type="checkbox" data-a="toggleEv" data-id="${e.id}" ${e.done ? 'checked' : ''}><span></span></label>
           <button class="ag-main" data-a="edit" data-id="${e.id}"><strong>${esc(e.title)}</strong><small>${when}${e.time ? ' · ' + fmtTimeRange(e.time, e.endTime) : ''}</small></button></li>`

@@ -1,6 +1,8 @@
 // Semesters: the Courses front page (#/courses). Each semester is a row of course cards that scrolls
 // sideways; drag a card to another semester (or use the course's Semester field), reorder semesters
-// with the arrows. state.semesters = [{ id, name, start, end }] in your order; course.semesterId.
+// with the arrows. state.semesters = [{ id, name, start, end, breaks }] in your order; course.semesterId.
+// breaks = [{ id, kind: 'holiday' | 'midsem' | 'study', name, start, end }]: no classes on those days,
+// and from the study break on, only final papers (the exam weeks).
 import { getState, update } from './store.js';
 import { esc, uid, todayStr, countdown } from './util.js';
 import { icon } from './icons.js';
@@ -14,6 +16,29 @@ export function currentSemester() {
   if (set) return set;
   const t = todayStr();
   return s.semesters.find((x) => x.start && x.end && x.start <= t && t <= x.end) || null;
+}
+
+/* ---------------- breaks: holidays, mid-semester break, study break ---------------- */
+export const BREAKS = {
+  holiday: { label: 'Holiday', color: '#7fae8a' },
+  midsem: { label: 'Mid-semester break', color: '#8fa6c8' },
+  study: { label: 'Study break', color: '#c49ab8' },
+};
+/** The break a date falls in (of one semester), or null. */
+export const breakOn = (sem, date) => (sem?.breaks || []).find((b) => b.start && b.start <= date && date <= (b.end || b.start)) || null;
+/** The first day of the study break: classes stop here, and only finals follow. '' when none is set. */
+export const studyStart = (sem) => (sem?.breaks || []).filter((b) => b.kind === 'study' && b.start).map((b) => b.start).sort()[0] || '';
+/** Whether a semester has no classes on a date (a break, or the study break and the exams after it). */
+export function noClasses(sem, date) {
+  if (!sem) return false;
+  const st = studyStart(sem);
+  return !!breakOn(sem, date) || (!!st && date >= st);
+}
+/** The semester a date falls in: the given one if its dates hold it, else any whose dates do. */
+export function semesterOn(date, prefer) {
+  const inside = (x) => x?.start && x?.end && x.start <= date && date <= x.end;
+  if (inside(prefer)) return prefer;
+  return getState().semesters.find(inside) || (prefer && !prefer.start ? prefer : null);
 }
 
 /** Courses for the pills on top: the current semester's (all of them when there's no current one). */
@@ -79,6 +104,12 @@ export function overviewPage() {
   </div>`;
 }
 
+const brkRow = (b) => `<div class="brk-row" data-id="${esc(b.id)}" data-kind="${esc(b.kind)}" style="--c:${BREAKS[b.kind]?.color}">
+  <i class="brk-dot"></i><input class="input" data-f="name" value="${esc(b.name || '')}" placeholder="${esc(BREAKS[b.kind]?.label || 'Break')}">
+  <input class="input" type="date" data-f="start" value="${esc(b.start || '')}" aria-label="From"><span class="muted">to</span>
+  <input class="input" type="date" data-f="end" value="${esc(b.end || '')}" aria-label="To">
+  <button type="button" class="icon-btn" data-brk-del aria-label="Remove">${icon('x')}</button></div>`;
+
 export function semesterModal(sem) {
   const isNew = !sem;
   sem = sem || { id: uid(), name: '', start: '', end: '' };
@@ -88,7 +119,19 @@ export function semesterModal(sem) {
       <label class="field span2"><span>Name</span><input class="input" name="name" value="${esc(sem.name)}" placeholder="Semester 1 2026/27" autofocus></label>
       <label class="field"><span>Starts (optional; sends classes to Google Calendar)</span><input class="input" type="date" name="start" value="${esc(sem.start || '')}"></label>
       <label class="field"><span>Ends (optional)</span><input class="input" type="date" name="end" value="${esc(sem.end || '')}"></label></div>
-      <p class="muted small">With dates, the semester you're in is picked as current by itself.</p>`,
+      <p class="muted small">With dates, the semester you're in is picked as current by itself.</p>
+      <div class="brk-edit"><div class="row between"><strong>Breaks</strong>
+        <span class="row gap-xs">${Object.entries(BREAKS).map(([k, b]) => `<button type="button" class="btn btn-sm btn-ghost" data-brk-add="${k}">+ ${esc(b.label)}</button>`).join('')}</span></div>
+        <p class="muted small">No classes show on the calendar or timetable during a break. From the study break on, only final papers show.</p>
+        <div class="brk-list">${(sem.breaks || []).map(brkRow).join('')}</div></div>`,
+    onOpen: (r) => {
+      r.addEventListener('click', (e) => {
+        const add = e.target.closest('[data-brk-add]');
+        if (add) { r.querySelector('.brk-list').insertAdjacentHTML('beforeend', brkRow({ id: uid(), kind: add.dataset.brkAdd, name: '', start: '', end: '' })); r.querySelector('.brk-list .brk-row:last-child input[type=date]')?.focus(); }
+        const del = e.target.closest('[data-brk-del]');
+        if (del) del.closest('.brk-row').remove();
+      });
+    },
     actions: [
       { label: 'Cancel', kind: 'ghost' },
       {
@@ -97,7 +140,12 @@ export function semesterModal(sem) {
           const d = formData(r);
           if (!d.name.trim()) { toast('Name the semester.', { kind: 'error' }); return false; }
           update((s) => {
-            const next = { ...sem, name: d.name.trim(), start: d.start, end: d.end };
+            const breaks = [...r.querySelectorAll('.brk-row')].map((row) => {
+              const v = (n) => row.querySelector(`[data-f="${n}"]`).value;
+              const start = v('start'), end = v('end') || start;
+              return { id: row.dataset.id, kind: row.dataset.kind, name: v('name').trim(), start: start && end < start ? end : start, end: start && end < start ? start : end };
+            }).filter((b) => b.start).sort((a, z) => a.start.localeCompare(z.start));
+            const next = { ...sem, name: d.name.trim(), start: d.start, end: d.end, breaks };
             const i = s.semesters.findIndex((x) => x.id === sem.id);
             if (i >= 0) s.semesters[i] = next; else s.semesters.unshift(next); // newest on top
           });
