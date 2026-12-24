@@ -336,7 +336,7 @@ const COURSE_MARK = 'nook-course:';
 const courseCalName = (c) => `nook · ${c.code || c.name || 'Course'}`;
 async function courseCalendars(courseIds, nookCal) {
   const saved = { ...(cfg().courseCals || {}) };
-  const out = {};
+  const out = {}, failed = [];
   if (nookCal === 'primary') return out; // no secondary calendars allowed: everything stays in the main calendar
   let listed = null;
   const listMine = async () => {
@@ -353,7 +353,7 @@ async function courseCalendars(courseIds, nookCal) {
     if (!calId) calId = (await listMine()).find((x) => (x.description || '').includes(`${COURSE_MARK}${id}`))?.id || '';
     if (!calId) {
       const r = await raw(`${API}/calendars`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ summary: courseCalName(c), description: `${c.name || c.code} from nurel’s nook. Edit in the app: changes made here are replaced at the next sync.\n${COURSE_MARK}${id}`, timeZone: tz() }) });
-      if (!r.ok) continue; // stays in the nook calendar
+      if (!r.ok) { failed.push(courseCalName(c)); continue; } // stays in the nook calendar
       calId = (await r.json()).id;
     }
     out[id] = calId;
@@ -374,6 +374,7 @@ async function courseCalendars(courseIds, nookCal) {
     if (!byId('courses', id) || !courseIds.includes(id)) { await raw(`${API}/calendars/${encodeURIComponent(calId)}`, { method: 'DELETE' }).catch(() => {}); delete looks[id]; }
   }
   setCfg({ courseCals: out, courseCalLooks: looks }, true);
+  if (failed.length) toast(`Google didn’t make ${failed.join(', ')}, so ${failed.length === 1 ? 'that course stays' : 'those courses stay'} in “nurel’s nook” for now. Sync again later; if it keeps happening, press Sync Google and allow “Make secondary calendars”.`, { kind: 'info', timeout: 9000 });
   return out;
 }
 /** Every calendar the app keeps (the nook one and the course ones), to leave out when bringing Google events in. */
