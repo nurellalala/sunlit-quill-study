@@ -11,7 +11,7 @@ import { getState, update, subscribe, byId, CATEGORIES } from './store.js';
 import { toast } from './ui.js';
 import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
-import { breakOn, studyStart } from './semesters.js';
+import { breakOn, studyStart, BREAKS } from './semesters.js';
 import { endOf as haidEnd } from './haid.js';
 import { gShown } from './coursematch.js';
 
@@ -279,6 +279,16 @@ export function wanted() {
     }
   }
   // period days, only when switched on (Haid & qada' → Log & details): private, free, no reminders
+  // semester breaks (holiday, mid-sem break, study break) as all-day bars, in their colours, shown as free
+  for (const m of s.semesters) for (const br of m.breaks || []) {
+    if (!br.start) continue;
+    const name = br.name || BREAKS[br.kind]?.label || 'Break';
+    out[`brk:${br.id}`] = {
+      summary: name, description: [m.name, br.kind === 'study' ? 'Study break: classes are over; finals follow.' : 'No classes.', NOTE].filter(Boolean).join('\n\n'),
+      start: { date: br.start }, end: { date: ymd(addDays(parseYmd(br.end || br.start), 1)) },
+      transparency: 'transparent', reminders: { useDefault: false }, ...colorOf(BREAKS[br.kind]?.color, BREAKS[br.kind]?.label),
+    };
+  }
   if (s.haid?.google) for (const p of s.haid.periods || []) {
     if (!p.start) continue;
     out[`haid:${p.id}`] = {
