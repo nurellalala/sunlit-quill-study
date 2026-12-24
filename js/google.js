@@ -421,8 +421,8 @@ async function pushEvents() {
     const inCourseCal = target !== cal;
     if (inCourseCal) delete body.colorId; // the calendar's own (exact) colour
     else if (labels && _hex && labels[_hex]) { body.eventLabelId = labels[_hex]; delete body.colorId; }
-    const useV1 = inCourseCal || !!body.eventLabelId; // version 1 also takes away a label left from before
-    const h = hash(JSON.stringify({ ...body, target }));
+    const useV1 = !!body.eventLabelId; // version 1 sends labels (and ignores colorId); version 0 sends colorId, and leaving it out clears it
+    const h = hash(JSON.stringify({ ...body, target, v: 2 }));
     const full = JSON.stringify({ ...body, extendedProperties: { private: { nookApp: '1', nookKey: key, nookHash: h } } });
     let g = have[key];
     if (!g) { jobs.push(() => send(evUrl(target), 'POST', full, useV1 ? 1 : 0).then(() => created++)); continue; }
@@ -434,10 +434,11 @@ async function pushEvents() {
         else { await raw(`${evUrl(from)}/${encodeURIComponent(id)}`, { method: 'DELETE' }); await send(evUrl(target), 'POST', full, useV1 ? 1 : 0); updated++; return; }
       }
       const url = `${evUrl(from)}/${encodeURIComponent(id)}`;
-      const strip = !body.eventLabelId && (unlabelAll || g.eventLabelId);
-      if (changed || strip || g.extendedProperties.private.nookHash !== h) {
-        await send(url, 'PUT', full, useV1 || strip ? 1 : 0);
-        if (strip && !useV1 && body.colorId) await send(url, 'PATCH', JSON.stringify({ colorId: body.colorId }), 0); // version 1 ignored the classic colour
+      const strip = !body.eventLabelId && (unlabelAll || g.eventLabelId); // a label left from before
+      const oldColor = inCourseCal && g.colorId; // a classic colour left from the nook calendar would hide the course calendar's colour
+      if (changed || strip || oldColor || g.extendedProperties.private.nookHash !== h) {
+        if (strip) await send(url, 'PUT', full, 1); // no eventLabelId: the label comes off (colorId is ignored in this mode)
+        await send(url, 'PUT', full, useV1 ? 1 : 0); // version 0: sets the classic colour, or (left out) clears it
         updated++;
       }
     });
