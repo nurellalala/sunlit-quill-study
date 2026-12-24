@@ -149,7 +149,11 @@ export function googleColorId(hex) {
   }
   return best;
 }
-const colorOf = (hex) => { const id = googleColorId(hex); return id ? { colorId: id } : {}; };
+/* Exact colours: Google Calendar's event labels (2026) take any colour. The app keeps one label per colour on
+   its own calendar, named after the course or date type, and each event points to its label (eventLabelId).
+   colorId (the closest of the 11) stays as the fallback when labels can't be used. _hex/_label are stripped before sending. */
+const hex6 = (h) => { const x = String(h || '').trim().toLowerCase().replace('#', ''); return /^[0-9a-f]{3}$/.test(x) ? `#${x.replace(/./g, '$&$&')}` : /^[0-9a-f]{6}$/.test(x) ? `#${x}` : ''; };
+const colorOf = (hex, label) => { const id = googleColorId(hex), h = hex6(hex); return id ? { colorId: id, ...(h ? { _hex: h, _label: label || 'nurel’s nook' } : {}) } : {}; };
 const courseColor = (id) => byId('courses', id)?.color || '';
 
 function toGoogle(ev) {
@@ -222,7 +226,7 @@ export function wanted() {
   const s = getState();
   const out = {};
   for (const ev of s.events) {
-    const b = { ...toGoogle(ev), ...colorOf(courseColor(ev.courseId) || CATEGORIES[ev.category]?.color) };
+    const b = { ...toGoogle(ev), ...colorOf(courseColor(ev.courseId) || CATEGORIES[ev.category]?.color, courseLabel(ev.courseId) || CATEGORIES[ev.category]?.label) };
     const course = courseLabel(ev.courseId);
     b.description = [ev.notes, course && `Course: ${course}`, NOTE].filter(Boolean).join('\n\n');
     out[`ev:${ev.id}`] = b;
@@ -233,7 +237,7 @@ export function wanted() {
       summary: `${t.done ? '✓' : '☐'} ${t.title}`,
       description: [courseLabel(t.courseId) && `Task · ${courseLabel(t.courseId)}`, NOTE].filter(Boolean).join('\n\n'),
       start: { date: t.due }, end: { date: ymd(addDays(parseYmd(t.due), 1)) },
-      transparency: 'transparent', reminders: { useDefault: false }, ...colorOf(courseColor(t.courseId) || '#8a6a30'),
+      transparency: 'transparent', reminders: { useDefault: false }, ...colorOf(courseColor(t.courseId) || '#8a6a30', courseLabel(t.courseId) || 'Tasks'),
     };
   }
   for (const cl of s.classes) {
@@ -255,7 +259,7 @@ export function wanted() {
       description: [note, online && link && `Join: ${link}`, c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
       start: { dateTime: `${date}T${o.start || cl.start}:00`, timeZone: tz() },
       end: { dateTime: `${date}T${o.end || cl.end || cl.start}:00`, timeZone: tz() },
-      reminders: { useDefault: false }, ...colorOf(c.color),
+      reminders: { useDefault: false }, ...colorOf(c.color, c.code || c.name),
     });
     // days that differ from the usual (cancelled, or online/in person that day) are left out of the
     // weekly series; the online/in-person ones come back as their own event
@@ -277,7 +281,7 @@ export function wanted() {
   if (s.haid?.google) for (const p of s.haid.periods || []) {
     if (!p.start) continue;
     out[`haid:${p.id}`] = {
-      summary: '🌸', description: NOTE, visibility: 'private', colorId: '4', transparency: 'transparent', reminders: { useDefault: false },
+      summary: '🌸', description: NOTE, visibility: 'private', ...colorOf('#e67c73', '🌸'), transparency: 'transparent', reminders: { useDefault: false },
       start: { date: p.start }, end: { date: ymd(addDays(parseYmd(haidEnd(p)), 1)) },
     };
   }
@@ -288,6 +292,31 @@ export const calendarSignature = () => hash(JSON.stringify(wanted()));
 export const calendarPending = () => !!cfg().calendarEmail && calendarSignature() !== cfg().syncSig;
 
 /** Brings the app's calendar in Google in line with the app. Returns { created, updated, removed }. */
+/** One label per colour on the app's calendar: { '#rrggbb': labelId }. Labels already there (yours too) are kept. */
+async function ensureLabels(cal, want) {
+  const url = `${API}/calendars/${encodeURIComponent(cal)}`;
+  const need = new Map();
+  for (const b of Object.values(want)) if (b._hex && !need.has(b._hex)) need.set(b._hex, b._label);
+  if (!need.size) return {};
+  const r = await raw(url);
+  if (!r.ok) return null;
+  const list = [...((await r.json()).labelProperties?.eventLabels || [])];
+  const map = {};
+  for (const l of list) { const h = hex6(l.backgroundColor); if (h && l.id && !map[h]) map[h] = l.id; }
+  let changed = false;
+  for (const [h, name] of need) {
+    if (map[h] || list.length >= 200) continue;
+    const id = crypto.randomUUID();
+    list.push({ id, backgroundColor: h, name: String(name || '').slice(0, 50) });
+    map[h] = id; changed = true;
+  }
+  if (changed) {
+    const p = await raw(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labelProperties: { eventLabels: list } }) });
+    if (!p.ok) return null; // no labels here: fall back to the 11 colours
+  }
+  return map;
+}
+
 async function pushEvents() {
   const cal = await nookCalendar();
   const calUrl = `${API}/calendars/${encodeURIComponent(cal)}/events`;
@@ -310,14 +339,18 @@ async function pushEvents() {
   } while (page);
 
   const want = wanted();
+  const labels = cal === 'primary' ? null : await ensureLabels(cal, want).catch(() => null);
+  const v = labels ? '?eventLabelVersion=1' : '';
   const jobs = [];
   let created = 0, updated = 0, removed = 0;
-  for (const [key, body] of Object.entries(want)) {
+  for (const [key, wantBody] of Object.entries(want)) {
+    const { _hex, _label, ...body } = wantBody;
+    if (labels && _hex && labels[_hex]) { body.eventLabelId = labels[_hex]; delete body.colorId; }
     const h = hash(JSON.stringify(body));
     const full = JSON.stringify({ ...body, extendedProperties: { private: { nookApp: '1', nookKey: key, nookHash: h } } });
     const g = have[key];
-    if (!g) jobs.push(() => api('calendar', calUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => created++));
-    else if (g.extendedProperties.private.nookHash !== h) jobs.push(() => api('calendar', `${calUrl}/${encodeURIComponent(g.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => updated++));
+    if (!g) jobs.push(() => api('calendar', `${calUrl}${v}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => created++));
+    else if (g.extendedProperties.private.nookHash !== h) jobs.push(() => api('calendar', `${calUrl}/${encodeURIComponent(g.id)}${v}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => updated++));
   }
   for (const [key, g] of Object.entries(have)) {
     if (!want[key]) jobs.push(() => raw(`${calUrl}/${encodeURIComponent(g.id)}`, { method: 'DELETE' }).then((r) => { if (r.ok || r.status === 410 || r.status === 404) removed++; }));
@@ -349,7 +382,11 @@ async function pullEvents() {
   const list = all.filter((c) => c.id !== cfg().nookCal); // the app's own calendar is already in the app
   const events = [];
   for (const cal of list) {
-    let page = '';
+    let page = '', labels = null; // the calendar's custom event colours (labels), read when an event uses one
+    const labelColor = async (id) => {
+      if (!labels) { labels = {}; try { const r = await raw(`${API}/calendars/${encodeURIComponent(cal.id)}`); if (r.ok) for (const l of (await r.json()).labelProperties?.eventLabels || []) labels[l.id] = l.backgroundColor; } catch { /* keep the calendar's colour */ } }
+      return labels[id] || '';
+    };
     do {
       const params = new URLSearchParams({
         timeMin: addDays(new Date(), -62).toISOString(),
@@ -372,7 +409,7 @@ async function pullEvents() {
           date, time: dt ? hhmm(dt) : '',
           endTime: dt && g.end?.dateTime ? hhmm(new Date(g.end.dateTime)) : '',
           endDate: last > date ? last : '',
-          color: EVENT_COLORS[g.colorId] || cal.color, cal: cal.name,
+          color: (g.eventLabelId && await labelColor(g.eventLabelId)) || EVENT_COLORS[g.colorId] || cal.color, cal: cal.name,
         });
       }
     } while (page);
