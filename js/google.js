@@ -7,7 +7,7 @@
 //   Drive:    backups go to the app's private folder in that account's Drive (appDataFolder), so they
 //             don't clutter your files; restore brings the latest one back.
 // Access tokens live only in memory and last about an hour; Connect again after that.
-import { getState, update, subscribe, byId } from './store.js';
+import { getState, update, subscribe, byId, CATEGORIES } from './store.js';
 import { toast } from './ui.js';
 import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
@@ -123,6 +123,35 @@ async function api(kind, url, opts = {}) {
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const leadMinutes = (l) => l.v * (l.u === 'd' ? 1440 : l.u === 'h' ? 60 : 1);
 
+/* Colours: Google events take one of Google's 11 event colours (any colour isn't possible), so each date,
+   task and class gets the one closest to its colour in the app: the course's colour, else the type's. */
+const EVENT_COLORS = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
+const lab = (hex) => {
+  const n = parseInt(String(hex).replace('#', '').replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3'), 16);
+  const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q];
+};
+const G_LAB = Object.entries(EVENT_COLORS).map(([id, hex]) => [id, lab(hex)]);
+/** The Google event colour id closest to a colour ('' for none). */
+export function googleColorId(hex) {
+  if (!/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex || '')) return '';
+  const [L, A, B] = lab(hex);
+  const C = Math.hypot(A, B), H = Math.atan2(B, A);
+  let best = '', d = Infinity;
+  for (const [id, [l, a, b]] of G_LAB) {
+    let e;
+    if (C < 0.03) e = (L - l) ** 2 + 4 * (Math.hypot(a, b) ** 2); // grey stays grey
+    else if (id === '8') continue; // a colour never turns grey
+    else { const dh = Math.abs(Math.atan2(b, a) - H); e = Math.min(dh, 2 * Math.PI - dh) ** 2 + 0.6 * (L - l) ** 2; } // closest hue, then lightness
+    if (e < d) { d = e; best = id; }
+  }
+  return best;
+}
+const colorOf = (hex) => { const id = googleColorId(hex); return id ? { colorId: id } : {}; };
+const courseColor = (id) => byId('courses', id)?.color || '';
+
 function toGoogle(ev) {
   const body = {
     summary: ev.title,
@@ -193,7 +222,7 @@ export function wanted() {
   const s = getState();
   const out = {};
   for (const ev of s.events) {
-    const b = toGoogle(ev);
+    const b = { ...toGoogle(ev), ...colorOf(courseColor(ev.courseId) || CATEGORIES[ev.category]?.color) };
     const course = courseLabel(ev.courseId);
     b.description = [ev.notes, course && `Course: ${course}`, NOTE].filter(Boolean).join('\n\n');
     out[`ev:${ev.id}`] = b;
@@ -204,7 +233,7 @@ export function wanted() {
       summary: `${t.done ? '✓' : '☐'} ${t.title}`,
       description: [courseLabel(t.courseId) && `Task · ${courseLabel(t.courseId)}`, NOTE].filter(Boolean).join('\n\n'),
       start: { date: t.due }, end: { date: ymd(addDays(parseYmd(t.due), 1)) },
-      transparency: 'transparent', reminders: { useDefault: false },
+      transparency: 'transparent', reminders: { useDefault: false }, ...colorOf(courseColor(t.courseId) || '#8a6a30'),
     };
   }
   for (const cl of s.classes) {
@@ -226,7 +255,7 @@ export function wanted() {
       description: [note, online && link && `Join: ${link}`, c.code && c.name, NOTE].filter(Boolean).join('\n\n'),
       start: { dateTime: `${date}T${o.start || cl.start}:00`, timeZone: tz() },
       end: { dateTime: `${date}T${o.end || cl.end || cl.start}:00`, timeZone: tz() },
-      reminders: { useDefault: false },
+      reminders: { useDefault: false }, ...colorOf(c.color),
     });
     // days that differ from the usual (cancelled, or online/in person that day) are left out of the
     // weekly series; the online/in-person ones come back as their own event
@@ -248,7 +277,7 @@ export function wanted() {
   if (s.haid?.google) for (const p of s.haid.periods || []) {
     if (!p.start) continue;
     out[`haid:${p.id}`] = {
-      summary: '🌸', description: NOTE, visibility: 'private', transparency: 'transparent', reminders: { useDefault: false },
+      summary: '🌸', description: NOTE, visibility: 'private', colorId: '4', transparency: 'transparent', reminders: { useDefault: false },
       start: { date: p.start }, end: { date: ymd(addDays(parseYmd(haidEnd(p)), 1)) },
     };
   }
@@ -300,7 +329,6 @@ async function pushEvents() {
 }
 
 /* Google's own event colours (an event can have one instead of its calendar's colour) */
-const EVENT_COLORS = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
 const CAL_LIST = 'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&maxResults=250';
 
 /** Every calendar ticked in Google Calendar (your own, course ones, birthdays, holidays…).
