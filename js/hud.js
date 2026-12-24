@@ -1,7 +1,7 @@
 // Floating HUD: navigation, mini timer, timer drawer, ambience/notification/clean-desk toggles, settings & backup.
 import { getState, update, subscribe, activeBook, byId } from './store.js';
 import { pickAndImport } from './ics.js';
-import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, clientId as gClientId, icsFile, setAutoBackup, backupIfDue, setAutoSync, setSkipBreaks, syncCalendar as gSyncNow } from './google.js';
+import { connect as gConnect, disconnect as gDisconnect, isConnected as gIsConnected, accountOf as gAccount, syncCalendar as gSync, backupToDrive as gBackup, restoreFromDrive as gRestore, clientId as gClientId, icsFile, setAutoBackup, backupIfDue, setAutoSync, setSkipBreaks, setExactColors, syncCalendar as gSyncNow } from './google.js';
 import { currentSpots, ensureSpots } from './spots.js';
 import { openSpotEditor } from './spot-editor.js';
 import { $, esc, fmtNum, fmtBytes, fmtDate, download, todayStr } from './util.js';
@@ -362,6 +362,8 @@ async function openSettings() {
         <div class="g-rows" aria-live="polite"></div>
         <label class="switch"><input type="checkbox" data-s="autoSync" ${s.settings.google?.autoSync !== false ? 'checked' : ''}><span></span> Sync the calendar automatically</label>
         <p class="muted small">Changes go to Google a few seconds after you make them, deletions too, and Google’s events are fetched every half hour. Classes are sent as weekly events between their semester’s start and end dates (set them in Courses). Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Sync now</em> button.</p>
+        <label class="switch"><input type="checkbox" data-s="exactColors" ${s.settings.google?.exactColors ? 'checked' : ''}><span></span> Exact colours in Google Calendar</label>
+        <p class="muted small">Off (best for phones): dates, tasks, classes and breaks get the closest of Google's 11 classic colours, which Samsung Calendar and other phone calendars show. On: your exact nook colours, but only the Google Calendar website and app show them; Samsung Calendar shows those events in the <em>nurel’s nook</em> calendar's single colour.</p>
         <label class="switch"><input type="checkbox" data-s="skipBreaks" ${s.settings.google?.skipBreaks ? 'checked' : ''}><span></span> Take my Google class events off during breaks</label>
         <p class="muted small">For classes already in your own Google calendars (like a timetable you added yourself): on holidays, the mid-sem break and the study break, those sessions are cancelled in Google, so your phone's calendar (Samsung Calendar, the Google Calendar app) follows. From the study break on, only finals stay. It cancels single sessions of repeating events, never the whole series, and only in calendars you can edit. A subscribed timetable can't be changed and is only hidden here. Move or remove a break, or switch this off, and the sessions come back at the next sync. The nook's own classes skip breaks already.</p>
         <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
@@ -485,6 +487,7 @@ async function openSettings() {
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
         if (k === 'autoBackup') setAutoBackup(e.target.checked);
         if (k === 'autoSync') setAutoSync(e.target.checked);
+        if (k === 'exactColors') { setExactColors(e.target.checked); if (gIsConnected('calendar')) gSyncNow({ quiet: true }).catch(() => {}); else toast('Colours change in Google at the next sync.', { timeout: 3000 }); }
         if (k === 'skipBreaks') { setSkipBreaks(e.target.checked); if (gIsConnected('calendar')) gSyncNow({ quiet: true }).catch(() => {}); else toast(e.target.checked ? 'Break days will be taken off in Google at the next sync.' : 'Your Google classes come back at the next sync.', { timeout: 3500 }); }
         if (k === 'gClient') update((st) => { st.settings.google = { ...(st.settings.google || {}), clientId: e.target.value.trim() }; });
         if (k === 'autoTheme') {

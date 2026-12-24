@@ -299,7 +299,7 @@ export function wanted() {
   return out;
 }
 /** A fingerprint of everything to send, to know whether anything changed since the last sync. */
-export const calendarSignature = () => hash(JSON.stringify(wanted()) + (cfg().skipBreaks ? JSON.stringify(getState().semesters.map((m) => [m.id, m.start, m.end, m.breaks])) + JSON.stringify(getState().courses.map((c) => [c.code, c.name, c.semesterId])) : '') + (cfg().skipped?.length && !cfg().skipBreaks ? 'restore' : ''));
+export const calendarSignature = () => hash(JSON.stringify(wanted()) + (cfg().exactColors ? 'exact' : '') + (cfg().skipBreaks ? JSON.stringify(getState().semesters.map((m) => [m.id, m.start, m.end, m.breaks])) + JSON.stringify(getState().courses.map((c) => [c.code, c.name, c.semesterId])) : '') + (cfg().skipped?.length && !cfg().skipBreaks ? 'restore' : ''));
 export const calendarPending = () => !!cfg().calendarEmail && calendarSignature() !== cfg().syncSig;
 
 /** Brings the app's calendar in Google in line with the app. Returns { created, updated, removed }. */
@@ -350,8 +350,12 @@ async function pushEvents() {
   } while (page);
 
   const want = wanted();
-  const labels = cal === 'primary' ? null : await ensureLabels(cal, want).catch(() => null);
+  // exact colours (labels) only when chosen: phone calendars that read Google through Android's calendar sync
+  // (Samsung Calendar…) know only the 11 classic colours, and show labelled events in the calendar's colour
+  const labels = cfg().exactColors && cal !== 'primary' ? await ensureLabels(cal, want).catch(() => null) : null;
   const v = labels ? '?eventLabelVersion=1' : '';
+  // events sent with labels before (or by an older version, which didn't keep track): take the label off, then set the classic colour
+  const unlabelAll = !labels && cfg().labelsUsed !== false;
   const jobs = [];
   let created = 0, updated = 0, removed = 0;
   for (const [key, wantBody] of Object.entries(want)) {
@@ -361,6 +365,12 @@ async function pushEvents() {
     const full = JSON.stringify({ ...body, extendedProperties: { private: { nookApp: '1', nookKey: key, nookHash: h } } });
     const g = have[key];
     if (!g) jobs.push(() => api('calendar', `${calUrl}${v}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => created++));
+    else if (!labels && (unlabelAll || g.eventLabelId)) jobs.push(async () => {
+      const u = `${calUrl}/${encodeURIComponent(g.id)}`;
+      await api('calendar', `${u}?eventLabelVersion=1`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: full }); // no eventLabelId: removes the label
+      if (body.colorId) await api('calendar', `${u}?eventLabelVersion=0`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ colorId: body.colorId }) });
+      updated++;
+    });
     else if (g.extendedProperties.private.nookHash !== h) jobs.push(() => api('calendar', `${calUrl}/${encodeURIComponent(g.id)}${v}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: full }).then(() => updated++));
   }
   for (const [key, g] of Object.entries(have)) {
@@ -368,7 +378,7 @@ async function pushEvents() {
   }
   // a few at a time, so Google doesn't say "too many requests"
   for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map((j) => j()));
-  setCfg({ syncSig: hash(JSON.stringify(want)) }, true);
+  setCfg({ syncSig: calendarSignature(), labelsUsed: !!labels }, true);
   return { created, updated, removed, cal };
 }
 
@@ -475,6 +485,8 @@ async function applyBreakSkips(toSkip) {
   return kept;
 }
 /** Turn the break switch on or off; the next sync applies it (and turning it off restores the sessions). */
+/** Exact colours through Google's labels (Google Calendar app and website), or the 11 classic colours (every phone). */
+export const setExactColors = (on) => setCfg({ exactColors: !!on });
 export const skipBreaksOn = () => !!cfg().skipBreaks;
 export const setSkipBreaks = (on) => setCfg({ skipBreaks: !!on });
 
