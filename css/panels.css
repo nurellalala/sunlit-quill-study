@@ -1105,7 +1105,7 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .brk-row .input { min-width: 0; padding: .35rem .5rem; }
 .brk-dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); }
 @media (max-width: 640px) { .brk-row { grid-template-columns: auto 1fr auto; } .brk-row [data-f=name] { grid-column: 2 / 4; } }
-.pill.span.brk, .wev.span.brk { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 34%, transparent) 0 6px, color-mix(in srgb, var(--c) 20%, transparent) 6px 12px); color: inherit; font-style: italic; }
+.pill.span.brk, .wev.span.brk { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 62%, transparent) 0 6px, color-mix(in srgb, var(--c) 38%, transparent) 6px 12px); color: inherit; font-style: italic; font-weight: 600; border-left: 3px solid var(--c); }
 
 /* haid & qada' (js/haid.js) */
 .haid-card { --rose: #c0546f; }

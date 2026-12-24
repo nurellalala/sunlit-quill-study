@@ -136,12 +136,15 @@ function legend(from, to) {
   let tasks = false;
   for (const t of s.tasks) if (t.due && inRange(t.due)) { addCourse(byId('courses', t.courseId)); tasks = true; }
   for (const g of s.googleEvents || []) if (inRange(g.date, g.endDate)) { const c = gCourse(g); if (c) addCourse(c); else gcals.set(g.cal || 'Google Calendar', g.color || '#4285f4'); }
+  const brks = new Map();
+  for (const m of s.semesters) for (const b of m.breaks || []) if (b.start && inRange(b.start, b.end || b.start)) brks.set(b.kind, BREAKS[b.kind]);
   let iday = false;
   if (hijriOn()) for (let d = parseYmd(from); ymd(d) <= to; d = addDays(d, 1)) if (islamicDay(ymd(d))) { iday = true; break; }
   const chip = (color, label, title = '') => `<span${title ? ` title="${esc(title)}"` : ''}><i style="background:${esc(color)}"></i>${esc(label)}</span>`;
   const groups = [
     courses.size && `<span class="lg-h">Courses</span>${[...courses.values()].map((c) => chip(c.color, c.code || c.name, c.name)).join('')}${tasks ? '<span><i class="task-dot"></i>task</span>' : ''}`,
     types.size && `<span class="lg-h">Dates</span>${[...types.values()].map((c) => chip(c.color, c.label)).join('')}`,
+    brks.size && `<span class="lg-h">Breaks</span>${[...brks.values()].filter(Boolean).map((b) => chip(b.color, b.label)).join('')}`,
     (gcals.size || iday) && `<span class="lg-h">Other</span>${[...gcals].map(([n, c]) => chip(c, n.includes('@') ? 'Google (main)' : n, n)).join('')}${iday ? chip(ISLAMIC, 'Islamic days') : ''}`,
   ].filter(Boolean);
   return groups.length ? `<div class="legend">${groups.map((g) => `<span class="lg-group">${g}</span>`).join('')}</div>` : '';
