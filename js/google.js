@@ -13,6 +13,7 @@ import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
 import { breakOn, studyStart } from './semesters.js';
 import { endOf as haidEnd } from './haid.js';
+import { gShown } from './coursematch.js';
 
 const SCOPES = {
   calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.app.created email', // .readonly: see every calendar; .app.created: make and fill the app's own “nurel’s nook” calendar
@@ -288,7 +289,7 @@ export function wanted() {
   return out;
 }
 /** A fingerprint of everything to send, to know whether anything changed since the last sync. */
-export const calendarSignature = () => hash(JSON.stringify(wanted()));
+export const calendarSignature = () => hash(JSON.stringify(wanted()) + (cfg().skipBreaks ? JSON.stringify(getState().semesters.map((m) => [m.id, m.start, m.end, m.breaks])) + JSON.stringify(getState().courses.map((c) => [c.code, c.name, c.semesterId])) : '') + (cfg().skipped?.length && !cfg().skipBreaks ? 'restore' : ''));
 export const calendarPending = () => !!cfg().calendarEmail && calendarSignature() !== cfg().syncSig;
 
 /** Brings the app's calendar in Google in line with the app. Returns { created, updated, removed }. */
@@ -372,7 +373,7 @@ async function calendars() {
   if (!r.ok) return { list: [{ id: 'primary', name: 'Google Calendar', color: '#4285f4' }], limited: true };
   const j = await r.json();
   const list = (j.items || []).filter((c) => c.selected !== false && !c.hidden && !c.deleted)
-    .map((c) => ({ id: c.id, name: c.summaryOverride || (c.primary ? accountOf('calendar') || c.summary : c.summary) || 'Calendar', color: c.backgroundColor || '#4285f4', primary: !!c.primary }));
+    .map((c) => ({ id: c.id, name: c.summaryOverride || (c.primary ? accountOf('calendar') || c.summary : c.summary) || 'Calendar', color: c.backgroundColor || '#4285f4', primary: !!c.primary, write: c.accessRole === 'owner' || c.accessRole === 'writer' }));
   return { list: list.length ? list : [{ id: 'primary', name: 'Google Calendar', color: '#4285f4' }], limited: false };
 }
 
@@ -381,6 +382,7 @@ async function pullEvents() {
   const { list: all, limited } = await calendars();
   const list = all.filter((c) => c.id !== cfg().nookCal); // the app's own calendar is already in the app
   const events = [];
+  const skipOn = !!cfg().skipBreaks, toSkip = [];
   for (const cal of list) {
     let page = '', labels = null; // the calendar's custom event colours (labels), read when an event uses one
     const labelColor = async (id) => {
@@ -402,6 +404,11 @@ async function pullEvents() {
         const dt = g.start?.dateTime ? new Date(g.start.dateTime) : null;
         const date = dt ? ymd(dt) : g.start?.date;
         if (!date) continue;
+        // a class session of a repeating event in a calendar you can edit, on a break day: take it off in Google
+        if (skipOn && cal.write && g.recurringEventId && date >= ymd(new Date()) && !gShown({ cal: cal.name, title: g.summary || '' }, date)) {
+          toSkip.push({ cal: cal.id, calName: cal.name, id: g.id, date, title: g.summary || '' });
+          continue;
+        }
         // last day it covers (Google's all-day end date is the day after; a timed end at midnight belongs to the day before)
         const last = g.end?.dateTime ? ymd(new Date(new Date(g.end.dateTime).getTime() - 1)) : g.end?.date ? ymd(addDays(parseYmd(g.end.date), -1)) : '';
         events.push({
@@ -414,8 +421,10 @@ async function pullEvents() {
       }
     } while (page);
   }
+  const skipped = await applyBreakSkips(toSkip);
   update((s) => {
     s.googleEvents = events;
+    s.settings.google = { ...(s.settings.google || {}), skipped };
     s.googleCalendars = list.map(({ id, name, color }) => ({ id, name, color })).filter((c) => events.some((e) => e.cal === c.name));
     s.settings.google = { ...(s.settings.google || {}), lastSync: Date.now() };
   });
@@ -426,6 +435,38 @@ async function pullEvents() {
   }
   return events.length;
 }
+
+/* Breaks in your own Google calendars (Settings → Google, off unless you turn it on): class sessions of
+   repeating events in calendars you can edit are cancelled in Google on break days (and after the study break,
+   except finals), so phones that show Google Calendar (Samsung Calendar, Google Calendar app) follow too.
+   Only single sessions are cancelled, never the whole series, and each is remembered in settings.google.skipped
+   so it comes back when the break is moved or removed, or the switch is turned off. */
+async function applyBreakSkips(toSkip) {
+  const before = cfg().skipped || [];
+  const key = (x) => `${x.cal}|${x.id}`;
+  const want = new Map(toSkip.map((x) => [key(x), x]));
+  const url = (x) => `${API}/calendars/${encodeURIComponent(x.cal)}/events/${encodeURIComponent(x.id)}`;
+  const kept = [];
+  // newly on a break: cancel just that session
+  for (const x of toSkip) {
+    if (before.some((b) => key(b) === key(x))) { kept.push(x); continue; }
+    const r = await raw(url(x), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'cancelled' }) }).catch(() => null);
+    if (r?.ok) kept.push(x); // if Google refused, it stays there (the nook still hides it)
+  }
+  // no longer on a break (or the switch is off): bring the session back
+  for (const b of before) {
+    if (want.has(key(b))) continue;
+    // a cancelled session isn't listed by Google any more: keep it off while its day is still a break
+    if (cfg().skipBreaks && b.date >= ymd(new Date()) && !gShown({ cal: b.calName || '', title: b.title }, b.date)) { kept.push(b); continue; }
+    if (b.date < ymd(new Date())) continue; // past sessions are left as they are
+    const r = await raw(url(b), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'confirmed' }) }).catch(() => null);
+    if (!r?.ok && r?.status !== 404 && r?.status !== 410) kept.push(b); // try again next sync
+  }
+  return kept;
+}
+/** Turn the break switch on or off; the next sync applies it (and turning it off restores the sessions). */
+export const skipBreaksOn = () => !!cfg().skipBreaks;
+export const setSkipBreaks = (on) => setCfg({ skipBreaks: !!on });
 
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 

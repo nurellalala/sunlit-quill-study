@@ -9,7 +9,8 @@ const tShort = (t) => fmtTime(t).replace(/\s?[AP]M/i, (m) => m.trim()[0].toLower
 const tSpan = (x) => (x.time ? (x.endTime && x.endTime !== x.time ? `${tShort(x.time)}–${tShort(x.endTime)}` : tShort(x.time)) : '');
 import { icon } from './icons.js';
 import { modal, toast, confirmBox, formData } from './ui.js';
-import { currentSemester, BREAKS, breakOn, studyStart, semesterOn } from './semesters.js';
+import { currentSemester, BREAKS } from './semesters.js';
+import { courseInText, gCourse, gShown } from './coursematch.js';
 import { hijri, hijriRange, hijriLabel, hijriSupported, hijriOn, hijriAdjust, islamicDay } from './hijri.js';
 import { navigate, current } from './router.js';
 import { haidCard, haidAction, haidDay } from './haid.js';
@@ -38,39 +39,10 @@ export const rangeLabel = (e, opts = { month: 'short', day: 'numeric' }) => (isM
 
 /* Colours: a date that belongs to a course wears the course's colour (the same as its folder);
    a Google calendar named after a course (its code or name) does too. Anything else keeps its type's colour. */
-const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); // 'MAT 530' = 'mat530'
-function courseForCal(name) {
-  const n = norm(name);
-  return n ? getState().courses.find((c) => (c.code && norm(c.code) === n) || norm(c.name) === n) || null : null;
-}
-/* a course named in an event's title ("MAT560 Lecture", "Test 1 — Discrete Maths"): its code, or its full name */
-export function courseInText(text) {
-  const n = norm(text);
-  if (!n) return null;
-  let best = null, len = 0;
-  for (const c of getState().courses) {
-    for (const k of [norm(c.code), norm(c.name)]) if (k.length >= 4 && k.length > len && n.includes(k)) { best = c; len = k.length; }
-  }
-  return best;
-}
 const evCourse = (e) => (e.courseId ? byId('courses', e.courseId) : courseInText(e.title));
 const evColor = (e) => evCourse(e)?.color || CATEGORIES[e.category]?.color || '#c9a25e';
-const gCourse = (g) => courseForCal(g.cal) || courseInText(g.title);
 const gColor = (g) => gCourse(g)?.color || g.color || '#4285f4';
 
-/* Breaks: a course's Google events that look like classes are hidden on holidays and breaks; from the
-   study break on only the final papers stay. Tests, quizzes and deadlines still show during a break. */
-const FINAL = /\b(final|exam|examination|peperiksaan|paper|kertas)\b/i;
-const ASSESS = /\b(final|exam|examination|peperiksaan|paper|kertas|test|quiz|kuiz|ujian|assignment|tugasan|due|deadline|submi\w*|project|projek|presentation|pembentangan|viva)\b/i;
-function gShown(g, date) {
-  const c = gCourse(g);
-  if (!c) return true;
-  const sem = semesterOn(date, getState().semesters.find((x) => x.id === c.semesterId));
-  if (!sem) return true;
-  const st = studyStart(sem);
-  if (st && date >= st) return FINAL.test(g.title);
-  return !breakOn(sem, date) || ASSESS.test(g.title);
-}
 /** Breaks of every semester touching from..to, as bars. */
 const breakItems = (from, to) => getState().semesters.flatMap((m) => (m.breaks || []).filter((b) => b.start && b.start <= to && (b.end || b.start) >= from)
   .map((b) => ({ kind: 'brk', id: b.id, title: b.name || BREAKS[b.kind]?.label || 'Break', date: b.start, end: b.end || b.start, color: BREAKS[b.kind]?.color || '#999' })));
