@@ -3,7 +3,8 @@
 // A period with no end yet is ongoing (counted up to today, at most 15 days). Every period day that falls in
 // Ramadan (Hijri month 9) is a fast owed; `adjust` corrects a Ramadan's count by hand (a period that ended
 // before Subuh, days missed while sick or travelling). Qada' fasts done pay off the oldest Ramadan first.
-// This stays on the device (and in backups); it's never sent to Google.
+// It stays on the device (and in backups). Only with h.google on are logged period days sent to the
+// nook's own Google calendar, as private all-day events titled 🌸 (see wanted() in js/google.js).
 import { getState, update } from './store.js';
 import { esc, uid, ymd, parseYmd, addDays, todayStr, fmtDate } from './util.js';
 import { modal, toast, confirmBox } from './ui.js';
@@ -15,7 +16,7 @@ const span = (a, z) => Math.round((parseYmd(z) - parseYmd(a)) / 864e5) + 1;
 const MAX_LEN = 15;
 const sorted = () => [...(H().periods || [])].filter((p) => p.start).sort((a, z) => a.start.localeCompare(z.start));
 /** The last day counted for a period: its end, or (still going) today, capped at 15 days. */
-const endOf = (p) => {
+export const endOf = (p) => {
   const cap = ymd(addDays(parseYmd(p.start), MAX_LEN - 1));
   const e = p.end || (todayStr() > p.start ? todayStr() : p.start);
   return e > cap ? cap : e;
@@ -184,7 +185,10 @@ function detailsModal() {
         <form class="haid-add" data-h="addQada"><input class="input" type="date" name="date" required value="${t()}" aria-label="Date"><button class="btn btn-sm btn-primary">Add</button></form></div>
         <ul class="haid-chips">${[...(h.qada || [])].sort((a, z) => z.date.localeCompare(a.date)).map((x) => `<li data-id="${x.id}">${long(x.date)}<button class="icon-btn" data-h="delQada" aria-label="Remove">${icon('x')}</button></li>`).join('') || '<li class="muted small">None yet.</li>'}</ul></section>
       <label class="check-row"><input type="checkbox" data-h="marks" ${h.marks === false ? '' : 'checked'}> Mark period days on the calendar (dotted for expected ones)</label>
-      <p class="muted small">Kept on this device and in your backups only; never sent to Google Calendar.</p>`;
+      <label class="check-row"><input type="checkbox" data-h="google" ${h.google ? 'checked' : ''}> Send period days to Google Calendar</label>
+      <p class="muted small">${h.google
+        ? 'Your logged periods go to the <em>nurel’s nook</em> calendar in Google as private all-day events called 🌸 (no reminders, shown as free). Anyone you share that calendar with can see them. Expected days and qada’ stay here.'
+        : 'Off: this stays on this device and in your backups, and isn’t sent to Google Calendar. Turning it on sends your logged periods to the <em>nurel’s nook</em> Google calendar as private 🌸 events.'}</p>`;
   };
   const t = todayStr;
   const set = (fn) => { update((s) => fn(s.haid)); paint(); };
@@ -203,6 +207,10 @@ function detailsModal() {
   box.addEventListener('change', (e) => {
     const el = e.target, id = el.closest('[data-id]')?.dataset.id;
     if (el.dataset.h === 'marks') set((h) => { h.marks = el.checked; });
+    if (el.dataset.h === 'google') {
+      set((h) => { h.google = el.checked; });
+      toast(el.checked ? 'Period days will go to Google Calendar on the next sync.' : 'Period days will be removed from Google Calendar on the next sync.', { timeout: 3500 });
+    }
     if (el.dataset.h === 'pStart' || el.dataset.h === 'pEnd') set((h) => {
       const p = h.periods.find((x) => x.id === id);
       if (!p) return;

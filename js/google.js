@@ -12,6 +12,7 @@ import { toast } from './ui.js';
 import { addDays, ymd, parseYmd } from './util.js';
 import { buildBackup, restoreBackup } from './backup.js';
 import { breakOn, studyStart } from './semesters.js';
+import { endOf as haidEnd } from './haid.js';
 
 const SCOPES = {
   calendar: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.app.created email', // .readonly: see every calendar; .app.created: make and fill the app's own “nurel’s nook” calendar
@@ -242,6 +243,14 @@ export function wanted() {
       if (ch.status === 'cancelled') continue;
       out[`class:${cl.id}:${d}`] = one(d, ch.status === 'online', ch.link || cl.link, ch.note);
     }
+  }
+  // period days, only when switched on (Haid & qada' → Log & details): private, free, no reminders
+  if (s.haid?.google) for (const p of s.haid.periods || []) {
+    if (!p.start) continue;
+    out[`haid:${p.id}`] = {
+      summary: '🌸', description: NOTE, visibility: 'private', transparency: 'transparent', reminders: { useDefault: false },
+      start: { date: p.start }, end: { date: ymd(addDays(parseYmd(haidEnd(p)), 1)) },
+    };
   }
   return out;
 }
