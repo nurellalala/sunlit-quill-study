@@ -289,6 +289,8 @@ export function subscribe(fn) {
   return () => listeners.delete(fn);
 }
 
+/** Redraw without a change (files arrived from another device). */
+export const emitChange = () => emit();
 function emit() {
   for (const fn of listeners) {
     try { fn(state); } catch (e) { console.error(e); }

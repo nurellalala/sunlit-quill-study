@@ -216,7 +216,7 @@ export async function openFile(f) {
     });
   }
   const url = await blobURL(`file:${f.id}`);
-  if (!url) return toast('This file’s data is missing — it may have been cleared by the browser.', { kind: 'error' });
+  if (!url) return import('./livesync.js').then((m) => m.missingFile());
   let body;
   if (t === 'image') body = `<img class="preview-img" src="${url}" alt="${esc(f.name)}">`;
   else if (t === 'pdf') body = `<iframe class="preview-pdf" src="${url}" title="${esc(f.name)}"></iframe>`;

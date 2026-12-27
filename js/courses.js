@@ -287,7 +287,7 @@ async function onClick(e) {
       e.stopPropagation();
       const f = byId('files', id);
       const url = await blobURL(`file:${id}`);
-      return url ? dl(f, url) : toast('This file’s data is missing.', { kind: 'error' });
+      return url ? dl(f, url) : import('./livesync.js').then((m) => m.missingFile());
     }
     case 'delFile': {
       e.stopPropagation();
