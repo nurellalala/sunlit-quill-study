@@ -186,7 +186,7 @@ async function targetFolder() {
 }
 
 /** Store files in IndexedDB and list them in a folder (asks which folder when none is given). */
-export async function uploadFiles(list, folderId) {
+export async function uploadFiles(list, folderId, extra = {}) {
   const fid = folderId || (await targetFolder());
   if (!fid) return;
   let ok = 0;
@@ -194,7 +194,7 @@ export async function uploadFiles(list, folderId) {
     const id = uid();
     try {
       await putBlob(`file:${id}`, file);
-      update((s) => s.files.push({ id, folderId: fid, kind: 'file', name: file.name, type: file.type, size: file.size, addedAt: Date.now() }), { silent: true });
+      update((s) => s.files.push({ id, folderId: fid, kind: 'file', name: file.name, type: file.type, size: file.size, addedAt: Date.now(), ...extra }), { silent: true });
       ok++;
     } catch (e) {
       toast(`${file.name}: ${e.message || 'could not be stored'}`, { kind: 'error' });

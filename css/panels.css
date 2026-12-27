@@ -1160,3 +1160,27 @@ a.wev.gev { text-decoration: none; color: inherit; }
 .cmp-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .5rem; }
 .cmp-chapters { margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; }
 .cmp-chapters .check-row { width: 100%; } .cmp-chapters .check-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Course files on shelves: textbooks, past year papers, notes & other */
+.cf-shelves { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.6rem; }
+.cf-shelf { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.32rem 0.75rem; border-radius: 999px; border: 1px solid var(--card-edge, rgba(43, 29, 22, 0.12)); background: var(--tint, rgba(255, 255, 255, 0.35)); color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.cf-shelf svg { width: 15px; height: 15px; }
+.cf-shelf small { opacity: 0.65; font-variant-numeric: tabular-nums; }
+.cf-shelf:hover { background: var(--field-focus, rgba(255, 255, 255, 0.7)); }
+.cf-shelf.on { background: linear-gradient(180deg, var(--brass-2), var(--brass) 55%, var(--brass-shade)); border-color: var(--brass-shade); color: var(--on-brass); }
+.cf-shelf.on small { opacity: 0.85; }
+.cf-group + .cf-group { margin-top: 0.9rem; }
+.cf-group-h { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.4rem; }
+.cf-group-h svg { width: 15px; height: 15px; }
+.cf-group-h small { opacity: 0.6; font-weight: 400; }
+.cf-years { display: flex; flex-direction: column; gap: 0.6rem; }
+.cf-year-h { margin: 0 0 0.3rem; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; font-weight: 600; }
+.cf-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.4rem; }
+.cf-sitting { flex: none; width: 44px; height: 44px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; font-weight: 700; font-size: 0.95rem; background: color-mix(in srgb, var(--accent, #b5523b) 16%, transparent); color: color-mix(in srgb, var(--accent, #b5523b) 80%, currentColor); }
+.cf-sitting small { font-size: 0.7rem; font-weight: 600; opacity: 0.8; }
+.cf-book .cf-icon { background: color-mix(in srgb, var(--accent, #b5523b) 14%, transparent); }
+.cf-book .cf-name strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cf-move-wrap { position: relative; display: inline-grid; }
+.cf-move { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; width: 100%; }
+.cf-papers .cf-name strong { white-space: normal; }
+@media (hover: none) { .cf-tools { opacity: 1 !important; } }

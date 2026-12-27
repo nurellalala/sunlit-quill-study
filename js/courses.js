@@ -59,8 +59,44 @@ function courseFolderId(c) {
 
 async function addFiles(list) {
   const c = selected();
-  if (c) await uploadFiles(list, courseFolderId(c));
+  if (c) await uploadFiles(list, courseFolderId(c), shelfTab !== 'all' ? { shelf: shelfTab } : {});
 }
+
+/* ---------------- shelves: textbooks, past year papers, notes & other ----------------
+ * Each course file sits on a shelf. Until you move it, the shelf is guessed from its name:
+ * a month and year (FEB22, Jul 2025, 2024) or "past year / exam / final" → past paper;
+ * "edition / textbook / introduction to…", or a big PDF/EPUB with authors in brackets → textbook. */
+const SHELVES = [
+  { id: 'book', label: 'Textbooks', icon: 'book' },
+  { id: 'past', label: 'Past year papers', icon: 'note' },
+  { id: 'other', label: 'Notes & other', icon: 'file' },
+];
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_RE = /(?:^|[^a-z])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s._'-]*(\d{4}|\d{2})(?!\d)/i;
+/** The exam sitting in a past paper's name, like {y: 2022, m: 2} for "ISP565 FEB22", or null. */
+export function paperDate(name) {
+  const n = String(name || '').replace(/\.[a-z0-9]+$/i, '');
+  const m = n.match(MONTH_RE);
+  if (m) { let y = +m[2]; if (y < 100) y += 2000; return { y, m: MONTHS.indexOf(m[1].toLowerCase()) + 1 }; }
+  const y = n.match(/(?:^|[^\d])((?:19|20)\d{2})(?!\d)/);
+  return y ? { y: +y[1], m: 0 } : null;
+}
+export function guessShelf(f) {
+  const n = String(f.name || '');
+  if (/past\s*(year|paper)|pyq|exam|final|question|quiz|test\b|mid[\s-]?sem/i.test(n) || (MONTH_RE.test(n) && !/edition/i.test(n))) return 'past';
+  const bookish = f.kind === 'file' && (/pdf|epub/i.test(f.type || '') || /\.(pdf|epub)$/i.test(n));
+  if (/edition|textbook|handbook|introduction to|principles of|fundamentals of|\bguide\b/i.test(n) || (bookish && f.size > 3e6 && /\(.+\)/.test(n))) return 'book';
+  return 'other';
+}
+export const shelfOf = (f) => f.shelf || guessShelf(f);
+const MON = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Data Mining … (Ian H. Witten, Eibe Frank).pdf" → title and authors. */
+function bookParts(name) {
+  const n = name.replace(/\.[a-z0-9]+$/i, '');
+  const m = n.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  return m ? { title: m[1], by: m[2] } : { title: n, by: '' };
+}
+let shelfTab = 'all';
 
 export function render() {
   if (!root) return;
@@ -153,19 +189,55 @@ function coursePage(s, c) {
             <button class="btn btn-sm" data-a="addLink">${icon('link')} Link</button>
             <button class="btn btn-sm btn-ghost" data-a="folder" data-id="${folder?.id || ''}" title="Open in Folders">${icon('open')}</button>
           </div></div>
-        <p class="small muted cf-hint">Click a file to open it. Drop files here to add them.</p>
-        <ul class="cf-list">${files.map((f) => {
-          const t = typeOf(f);
-          return `<li class="cf-row" data-a="open" data-id="${f.id}" tabindex="0" title="Open ${esc(f.name)}">
-            <span class="cf-icon t-${t}">${t === 'image' ? `<img data-thumb="${f.id}" alt="">` : icon(TYPE_ICON[t])}</span>
-            <span class="cf-name"><strong>${esc(f.name)}</strong><small>${t === 'link' ? esc(safeHost(f.url)) : t === 'note' ? 'Note' : fmtBytes(f.size)} · ${fmtDate(ymd(new Date(f.addedAt)))}</small></span>
-            <span class="cf-tools">
-              ${f.kind === 'file' ? `<button class="icon-btn xs" data-a="download" data-id="${f.id}" aria-label="Download ${esc(f.name)}">${icon('download')}</button>` : ''}
-              <button class="icon-btn xs" data-a="delFile" data-id="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
-            </span></li>`;
-        }).join('') || `<li class="cf-empty">${icon('upload', 'lg')}<p>No files yet. Upload the syllabus, readings, slides or notes, or drop them here.</p></li>`}</ul>
+        ${shelvesHtml(files)}
       </section>
     </div>`;
+}
+
+function shelvesHtml(files) {
+  const on = SHELVES.find((x) => x.id === shelfTab) ? shelfTab : 'all';
+  const count = (id) => files.filter((f) => shelfOf(f) === id).length;
+  const tabs = `<div class="cf-shelves" role="tablist" aria-label="Shelves">
+    <button class="cf-shelf ${on === 'all' ? 'on' : ''}" data-a="shelf" data-id="all" role="tab" aria-selected="${on === 'all'}">All <small>${files.length}</small></button>
+    ${SHELVES.map((x) => `<button class="cf-shelf ${on === x.id ? 'on' : ''}" data-a="shelf" data-id="${x.id}" role="tab" aria-selected="${on === x.id}">${icon(x.icon)} ${x.label} <small>${count(x.id)}</small></button>`).join('')}
+  </div>`;
+  const shown = on === 'all' ? SHELVES : SHELVES.filter((x) => x.id === on);
+  const groups = shown.map((x) => {
+    let list = files.filter((f) => shelfOf(f) === x.id);
+    if (!list.length) return on === 'all' ? '' : `<ul class="cf-list"><li class="cf-empty">${icon('upload', 'lg')}<p>${x.id === 'book' ? 'No textbooks yet. Upload the course textbooks and reference books here.' : x.id === 'past' ? 'No past year papers yet. Upload them here: a month and year in the name (like FEB22) puts them in order.' : 'Nothing here yet. Syllabus, slides, notes and links go here.'}</p></li></ul>`;
+    let body;
+    if (x.id === 'past') {
+      // newest sitting first, grouped by year
+      list = list.map((f) => ({ f, d: paperDate(f.name) })).sort((a, b) => (b.d ? b.d.y * 13 + b.d.m : -1) - (a.d ? a.d.y * 13 + a.d.m : -1) || a.f.name.localeCompare(b.f.name));
+      const years = [];
+      for (const it of list) { const y = it.d ? String(it.d.y) : 'Other'; let g = years.find((z) => z.y === y); if (!g) years.push(g = { y, items: [] }); g.items.push(it); }
+      body = `<div class="cf-years">${years.map((g) => `<div class="cf-year"><p class="cf-year-h">${g.y}</p><ul class="cf-list cf-papers">${g.items.map(({ f, d }) => fileRow(f, d && d.m ? `${MON[d.m]} ${d.y}` : '')).join('')}</ul></div>`).join('')}</div>`;
+    } else body = `<ul class="cf-list">${list.map((f) => fileRow(f)).join('')}</ul>`;
+    return `<div class="cf-group">${on === 'all' ? `<p class="cf-sub cf-group-h">${icon(x.icon)} ${x.label} <small>${list.length}</small></p>` : ''}${body}</div>`;
+  }).join('');
+  const hint = `<p class="small muted cf-hint">Click a file to open it. Drop files here to add them${on !== 'all' ? ` to ${SHELVES.find((x) => x.id === on).label}` : ''}. Use ${icon('move')} on a file to move it to another shelf.</p>`;
+  return tabs + hint + (files.length ? groups : `<ul class="cf-list"><li class="cf-empty">${icon('upload', 'lg')}<p>No files yet. Upload textbooks, past year papers, the syllabus, slides or notes, or drop them here.</p></li></ul>`);
+}
+
+/** "ISP565 FEB22.pdf" → "ISP565"; "ISP565 Final FEB22 answers.pdf" → "ISP565 Final answers". The sitting is on the badge. */
+function paperTitle(name) {
+  const t = name.replace(/\.[a-z0-9]+$/i, '').replace(MONTH_RE, (m) => (/^[^a-z]/i.test(m) ? m[0] : '')).replace(/[\s._-]+/g, ' ').trim();
+  return t || 'Exam paper';
+}
+
+function fileRow(f, sitting = '') {
+  const t = typeOf(f);
+  const sh = shelfOf(f);
+  const bp = sh === 'book' ? bookParts(f.name) : null;
+  const meta = sitting ? `${t === 'link' ? esc(safeHost(f.url)) : fmtBytes(f.size)}` : `${t === 'link' ? esc(safeHost(f.url)) : t === 'note' ? 'Note' : fmtBytes(f.size)} · ${fmtDate(ymd(new Date(f.addedAt)))}`;
+  return `<li class="cf-row ${sitting ? 'cf-paper' : ''} ${bp ? 'cf-book' : ''}" data-a="open" data-id="${f.id}" tabindex="0" title="Open ${esc(f.name)}">
+    ${sitting ? `<span class="cf-sitting">${esc(sitting.split(' ')[0])}<small>${esc(sitting.split(' ')[1])}</small></span>` : `<span class="cf-icon t-${t}">${t === 'image' ? `<img data-thumb="${f.id}" alt="">` : icon(bp ? 'book' : TYPE_ICON[t])}</span>`}
+    <span class="cf-name"><strong>${esc(bp ? bp.title : sitting ? paperTitle(f.name) : f.name)}</strong><small>${bp && bp.by ? `${esc(bp.by)} · ` : ''}${meta}</small></span>
+    <span class="cf-tools">
+      <span class="icon-btn xs cf-move-wrap" title="Move to another shelf">${icon('move')}<select class="cf-move" data-a="moveShelf" data-id="${f.id}" aria-label="Move ${esc(f.name)} to another shelf">${SHELVES.map((x) => `<option value="${x.id}" ${x.id === sh ? 'selected' : ''}>${x.label}</option>`).join('')}</select></span>
+      ${f.kind === 'file' ? `<button class="icon-btn xs" data-a="download" data-id="${f.id}" aria-label="Download ${esc(f.name)}">${icon('download')}</button>` : ''}
+      <button class="icon-btn xs" data-a="delFile" data-id="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
+    </span></li>`;
 }
 
 const safeHost = (u) => { try { return new URL(u).hostname; } catch { return u || ''; } };
@@ -209,7 +281,8 @@ async function onClick(e) {
     case 'delTask': return update((s) => (s.tasks = s.tasks.filter((t) => t.id !== id)));
     case 'addEv': return eventModal(null, { courseId: c.id, date: todayStr() });
     case 'editEv': return eventModal(byId('events', id));
-    case 'open': return openFile(byId('files', id));
+    case 'shelf': shelfTab = id; return render();
+    case 'open': if (e.target.closest('.cf-move')) return; return openFile(byId('files', id));
     case 'download': {
       e.stopPropagation();
       const f = byId('files', id);
@@ -233,6 +306,7 @@ function onChange(e) {
   const a = e.target.dataset.a, id = e.target.dataset.id;
   if (a === 'toggleTask') update((s) => { const t = s.tasks.find((x) => x.id === id); if (t) t.done = e.target.checked; });
   if (a === 'toggleEv') update((s) => { const ev = s.events.find((x) => x.id === id); if (ev) ev.done = e.target.checked; });
+  if (a === 'moveShelf') { const v = e.target.value; update((s) => { const f = s.files.find((x) => x.id === id); if (f) f.shelf = v; }); return; }
   if (a === 'upload' && e.target.files.length) { addFiles([...e.target.files]); e.target.value = ''; }
 }
 
