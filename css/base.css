@@ -442,7 +442,22 @@ html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }
 .pv-color.on { box-shadow: 0 0 0 2px #2b1d16; }
 .pv-add { position: relative; display: inline-grid; place-items: center; flex: none; background: conic-gradient(from 0deg, #f44, #fd4, #4d6, #4cf, #66f, #d4f, #f44); color: #fff; overflow: hidden; }
 .pv-add svg { width: 14px; height: 14px; stroke-width: 3; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.6)); }
-.pv-add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.pv-picker { position: absolute; z-index: 6; left: 0.5rem; top: 5.2rem; width: min(300px, calc(100% - 1rem)); padding: 0.6rem 0.7rem 0.7rem; border-radius: 14px; background: #fffdf9; color: #2b1d16; box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 0.6rem; }
+.pv-picker[hidden] { display: none; }
+.pv-picker .pv-menu-h { margin: 0; }
+.pp-sv { position: relative; height: 160px; border-radius: 10px; touch-action: none; cursor: crosshair; }
+.pp-hue { position: relative; height: 22px; border-radius: 11px; touch-action: none; cursor: pointer; background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); }
+.pp-knob { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.pp-hue .pp-knob { top: 50%; }
+.pp-row { display: flex; align-items: center; gap: 0.6rem; }
+.pp-swatch { width: 40px; height: 40px; border-radius: 10px; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.pp-hex { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.4rem; padding: 0 0.6rem; height: 40px; border-radius: 10px; border: 1.5px solid rgba(43, 29, 22, 0.2); background: #fff; }
+.pp-hex:focus-within { border-color: #4a7bd1; }
+.pp-hex span { font-size: 0.75rem; opacity: 0.6; }
+.pp-hex input { flex: 1; min-width: 0; width: 100%; border: 0; outline: none; background: transparent; font: 600 1rem ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #2b1d16; letter-spacing: 0.04em; text-transform: uppercase; }
+.pp-err { margin: -0.2rem 0 0; color: #b3261e; }
+.pp-err[hidden] { display: none; }
+.pp-actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
 .pv-color { flex: none; }
 .pv-rmcolor svg { width: 16px; height: 16px; }
 .pv-size { width: 28px; height: 30px; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }

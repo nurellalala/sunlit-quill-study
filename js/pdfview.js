@@ -42,6 +42,23 @@ const customColors = (t) => getState().settings.pdfColors?.[listOf(t)] || [];
 function setCustomColors(t, list) {
   update((s) => { s.settings.pdfColors = { ink: [], hl: [], ...(s.settings.pdfColors || {}), [listOf(t)]: list }; }, { silent: true });
 }
+/* colours: '#f60', 'FF6600', '#ff6600' → '#ff6600' (or null) */
+export function parseHex(t) {
+  let x = String(t || '').trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(x)) x = x.split('').map((c) => c + c).join('');
+  return /^[0-9a-f]{6}$/.test(x) ? `#${x}` : null;
+}
+function hexToHsv(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
+}
+function hsvToHex(h, s, v) {
+  const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return `#${[f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
+}
 const coarse = () => matchMedia('(any-pointer: coarse)').matches;
 
 /** Fill `host` with the PDF's pages and the writing tools. Returns a function that saves and frees it. */
@@ -58,7 +75,9 @@ export async function showPdf(host, blob, { id = '' } = {}) {
       <span class="pv-page small"></span></div>
     <div class="pv-opts"></div>
     <div class="pv-menu" hidden></div>
+    <div class="pv-picker" hidden></div>
     <div class="pv-pages" tabindex="0"><p class="pv-loading muted">Opening the PDF…</p></div>`;
+  const picker = host.querySelector('.pv-picker');
   const bar = host.querySelector('.pv-bar'), opts = host.querySelector('.pv-opts'), menu = host.querySelector('.pv-menu'), pagesEl = host.querySelector('.pv-pages');
   let doc;
   try {
@@ -197,7 +216,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     const mine = cols ? customColors(t) : [], cur = P.color[t];
     const isMine = mine.includes(cur) && !cols?.includes(cur);
     opts.innerHTML = (cols ? `${[...cols, ...mine.filter((c) => !cols.includes(c))].map((c) => `<button class="pv-color ${cur === c ? 'on' : ''}" data-color="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}
-        <label class="pv-color pv-add" title="Add your own colour" aria-label="Add your own colour">${icon('plus')}<input type="color" value="${cur}" data-pick></label>
+        <button class="pv-color pv-add" data-addcolor title="Add your own colour (hex code or pick)" aria-label="Add your own colour">${icon('plus')}</button>
         ${isMine ? `<button class="pv-btn pv-rmcolor" data-rmcolor title="Remove this colour from the list" aria-label="Remove this colour">${icon('trash')}</button>` : ''}
         <span class="pv-sep"></span>${SIZES[t].map((_, i) => `<button class="pv-size ${P.size[t] === i ? 'on' : ''}" data-size="${i}" aria-label="Size ${i + 1}" title="${['Small', 'Medium', 'Large'][i]}"><i style="--d:${[4, 7, 11][i]}px"></i></button>`).join('')}`
       : `<span class="pv-hint">${t === 'hand' ? 'Pick the pen ✎ or the highlighter to write on the page. Room adds space to write.' : 'Rub over a line or a note to take it away. The S Pen’s side button erases too.'}</span>`)
@@ -222,6 +241,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     if (b.dataset.tool) { P.tool = b.dataset.tool; savePrefs(); paintTools(); }
     else if (b.dataset.color) { P.color[P.tool] = b.dataset.color; savePrefs(); paintTools(); }
     else if (b.dataset.size) { P.size[P.tool] = +b.dataset.size; savePrefs(); paintTools(); }
+    else if (b.hasAttribute('data-addcolor')) { if (picker.hidden) openPicker(); else picker.hidden = true; }
     else if (b.hasAttribute('data-rmcolor')) {
       const t = P.tool; setCustomColors(t, customColors(t).filter((c) => c !== P.color[t]));
       P.color[t] = (t === 'hl' ? HL : PEN)[t === 'text' ? 1 : 0]; savePrefs(); paintTools();
@@ -229,7 +249,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     else if (b.hasAttribute('data-finger')) { P.finger = !P.finger; savePrefs(); paintTools(); }
     else if (b.hasAttribute('data-undo')) undo();
     else if (b.hasAttribute('data-redo')) redo();
-    else if (b.hasAttribute('data-roommenu')) { menu.hidden = !menu.hidden; if (!menu.hidden) paintMenu(); }
+    else if (b.hasAttribute('data-roommenu')) { picker.hidden = true; menu.hidden = !menu.hidden; if (!menu.hidden) paintMenu(); }
     else if (b.dataset.z) {
       const at = pagesEl.scrollTop / Math.max(1, pagesEl.scrollHeight);
       zoom = Math.min(4, Math.max(1, +(zoom + (b.dataset.z === '+' ? 0.25 : -0.25)).toFixed(2)));
@@ -237,13 +257,58 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     }
   };
   bar.addEventListener('click', onBar); opts.addEventListener('click', onBar);
-  // a colour picked with + joins the list (newest last, up to 10) and becomes the one in use
-  opts.addEventListener('change', (e) => {
-    if (!e.target.matches('[data-pick]')) return;
-    const t = P.tool, c = e.target.value.toLowerCase(), preset = (t === 'hl' ? HL : PEN).includes(c);
+  // a colour added with + joins the list (newest last, up to 10) and becomes the one in use
+  function useColor(c) {
+    const t = P.tool, preset = (t === 'hl' ? HL : PEN).includes(c);
     if (!preset) setCustomColors(t, [...customColors(t).filter((x) => x !== c), c].slice(-10));
     P.color[t] = c; savePrefs(); paintTools();
-  });
+  }
+  /* The colour picker: type a hex code, or pick on the colour square and the hue bar. */
+  function openPicker() {
+    menu.hidden = true;
+    let [h, sv, v] = hexToHsv(P.color[P.tool] || '#ff6600');
+    picker.innerHTML = `<p class="pv-menu-h">Your own colour</p>
+      <div class="pp-sv"><i class="pp-knob"></i></div>
+      <div class="pp-hue"><i class="pp-knob"></i></div>
+      <div class="pp-row"><span class="pp-swatch"></span>
+        <label class="pp-hex"><span>Hex</span><input type="text" value="" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="#ff6600" aria-label="Hex colour code"></label></div>
+      <p class="pp-err small" hidden>Type 6 characters, 0–9 and A–F, like #FF6600 (or 3, like #F60).</p>
+      <div class="pp-actions"><button class="btn btn-sm btn-ghost" data-pp="cancel">Cancel</button><button class="btn btn-sm btn-primary" data-pp="add">Add colour</button></div>`;
+    picker.hidden = false;
+    const svEl = picker.querySelector('.pp-sv'), hueEl = picker.querySelector('.pp-hue'), hexIn = picker.querySelector('.pp-hex input'), err = picker.querySelector('.pp-err');
+    const paint = (fromHex) => {
+      const hex = hsvToHex(h, sv, v);
+      svEl.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h}, 100%, 50%))`;
+      Object.assign(svEl.querySelector('.pp-knob').style, { left: `${sv * 100}%`, top: `${(1 - v) * 100}%`, background: hex });
+      Object.assign(hueEl.querySelector('.pp-knob').style, { left: `${(h / 360) * 100}%`, background: `hsl(${h}, 100%, 50%)` });
+      picker.querySelector('.pp-swatch').style.background = hex;
+      if (!fromHex) { hexIn.value = hex.toUpperCase(); err.hidden = true; }
+    };
+    const drag = (el, fn) => el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId);
+      const at = (ev) => { const r = el.getBoundingClientRect(); fn(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); paint(); };
+      at(e);
+      const mv = (ev) => at(ev), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+    drag(svEl, (x, y) => { sv = x; v = 1 - y; });
+    drag(hueEl, (x) => { h = Math.min(359.9, x * 360); });
+    hexIn.addEventListener('input', () => {
+      const c = parseHex(hexIn.value);
+      if (c) { [h, sv, v] = hexToHsv(c); paint(true); err.hidden = true; }
+    });
+    const add = () => {
+      const c = parseHex(hexIn.value);
+      if (!c) { err.hidden = false; hexIn.focus(); return; }
+      picker.hidden = true; useColor(c);
+    };
+    hexIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); add(); }
+      if (e.key === 'Escape') { e.stopPropagation(); picker.hidden = true; }
+    });
+    picker.onclick = (e) => { const b = e.target.closest('[data-pp]'); if (!b) return; if (b.dataset.pp === 'add') add(); else picker.hidden = true; };
+    paint();
+  }
   menu.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const i = currentIndex(), s = slots[i];
@@ -332,6 +397,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   pagesEl.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.pv-text-edit')) return;
     if (!menu.hidden) menu.hidden = true;
+    if (!picker.hidden) picker.hidden = true;
     const tool = P.tool, erase = penErases(e);
     if (tool === 'hand' && !erase) return;
     if (e.pointerType === 'touch') {
