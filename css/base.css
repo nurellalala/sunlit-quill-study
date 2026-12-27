@@ -423,3 +423,14 @@ input[type=color].input { padding: 0.2rem; height: 2.4rem; cursor: pointer; }
 html.colour-picking .modal-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: background 0.2s; }
 html.colour-picking .modal-backdrop .modal { opacity: 0.12; transition: opacity 0.2s; }
 html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }
+
+/* In-app PDF viewer (js/pdfview.js) for browsers without their own, like Chrome on Android */
+.pdf-viewer { display: flex; flex-direction: column; background: #e9e6e1; overflow: hidden; }
+.pv-bar { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; background: rgba(255, 255, 255, 0.85); border-bottom: 1px solid rgba(43, 29, 22, 0.1); color: #2b1d16; }
+.pv-bar .icon-btn { font-size: 1.15rem; line-height: 1; color: inherit; }
+.pv-zoom { min-width: 3rem; text-align: center; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.pv-page { margin-left: auto; color: #6b5a50 !important; }
+.pv-pages { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.pv-page-slot { flex: none; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.pv-page-slot canvas { display: block; width: 100%; height: 100%; }
+.pv-loading { margin: auto; padding: 2rem; text-align: center; color: #6b5a50; }

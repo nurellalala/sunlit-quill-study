@@ -1,4 +1,5 @@
 // Course & Book Folders: custom folders per course/book, file uploads (IndexedDB), links and notes.
+import { nativePdf, showPdf } from './pdfview.js';
 import { getState, update, subscribe, byId, folderLabel } from './store.js';
 import { $, esc, uid, fmtBytes, fmtDate, ymd } from './util.js';
 import { icon } from './icons.js';
@@ -219,7 +220,7 @@ export async function openFile(f) {
   if (!url) return import('./livesync.js').then((m) => m.missingFile());
   let body;
   if (t === 'image') body = `<img class="preview-img" src="${url}" alt="${esc(f.name)}">`;
-  else if (t === 'pdf') body = `<iframe class="preview-pdf" src="${url}" title="${esc(f.name)}"></iframe>`;
+  else if (t === 'pdf') body = nativePdf() ? `<iframe class="preview-pdf" src="${url}" title="${esc(f.name)}"></iframe>` : `<div class="preview-pdf pdf-viewer"></div>`;
   else if (f.type?.startsWith('audio/')) body = `<audio controls src="${url}" style="width:100%"></audio>`;
   else if (f.type?.startsWith('video/')) body = `<video controls src="${url}" class="preview-img"></video>`;
   else if (f.type?.startsWith('text/') || /\.(md|txt|csv|json)$/i.test(f.name)) {
@@ -231,9 +232,15 @@ export async function openFile(f) {
     title: f.name, subtitle: `${fmtBytes(f.size)} · ${folderLabel(byId('folders', f.folderId))}`, wide: true, body,
     className: 'file-preview',
     actions: [{ label: 'Download', kind: '', onClick: () => { dl(f, url); return false; } }, { label: 'Close', kind: 'primary' }],
-    onOpen: (root) => canFull && fullScreenButton(root),
+    onOpen: async (root) => {
+      if (canFull) fullScreenButton(root);
+      const pv = root.querySelector('.pdf-viewer');
+      if (pv) { const b = await getBlob(`file:${f.id}`); stopPdf = await showPdf(pv, b); }
+    },
+    onClose: () => { stopPdf?.(); stopPdf = null; },
   });
 }
+let stopPdf = null;
 
 /* Full screen for a file preview: fills the window (works everywhere, iPhone included) and, where the
    browser allows, hides the browser's own bars too. F toggles; Esc leaves full screen first. */

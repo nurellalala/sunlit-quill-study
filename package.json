@@ -12,6 +12,7 @@
     "build:desktop": "vite build --config vite.desktop.config.js && mv dist-desktop/index.html dist-desktop/nurels-nook.html"
   },
   "devDependencies": {
+    "pdfjs-dist": "^4.10.38",
     "vite": "^6.4.6",
     "vite-plugin-singlefile": "^2.3.4"
   }
