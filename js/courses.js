@@ -293,7 +293,7 @@ async function onClick(e) {
       e.stopPropagation();
       const f = byId('files', id);
       if (!(await confirmBox(`Delete “${f.name}”?`, { okLabel: 'Delete' }))) return;
-      if (f.kind === 'file') await delBlob(`file:${id}`);
+      if (f.kind === 'file') { await delBlob(`file:${id}`); delBlob(`ann:${id}`).catch(() => {}); }
       return update((s) => (s.files = s.files.filter((x) => x.id !== id)));
     }
     case 'addLink': return linkModal(courseFolderId(c));

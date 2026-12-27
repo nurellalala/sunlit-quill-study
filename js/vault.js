@@ -235,7 +235,7 @@ export async function openFile(f) {
     onOpen: async (root) => {
       if (canFull) fullScreenButton(root);
       const pv = root.querySelector('.pdf-viewer');
-      if (pv) { const b = await getBlob(`file:${f.id}`); stopPdf = await showPdf(pv, b); }
+      if (pv) { const b = await getBlob(`file:${f.id}`); stopPdf = await showPdf(pv, b, { id: f.id }); }
     },
     onClose: () => { stopPdf?.(); stopPdf = null; },
   });
@@ -362,7 +362,7 @@ async function onClick(e) {
     case 'move': return moveModal(f);
     case 'delFile':
       if (await confirmBox(`Delete “${f.name}”?`)) {
-        if (f.kind === 'file') await delBlob(`file:${f.id}`);
+        if (f.kind === 'file') { await delBlob(`file:${f.id}`); delBlob(`ann:${f.id}`).catch(() => {}); }
         update((s) => (s.files = s.files.filter((x) => x.id !== f.id)));
       }
       return;
@@ -385,7 +385,7 @@ async function onClick(e) {
       const fo = byId('folders', folderId());
       const files = getState().files.filter((x) => x.folderId === fo.id);
       if (!(await confirmBox(`Delete the folder “${folderLabel(fo)}” and its ${files.length} file${files.length === 1 ? '' : 's'}?`))) return;
-      for (const x of files) if (x.kind === 'file') await delBlob(`file:${x.id}`);
+      for (const x of files) if (x.kind === 'file') { await delBlob(`file:${x.id}`); delBlob(`ann:${x.id}`).catch(() => {}); }
       update((s) => {
         s.files = s.files.filter((x) => x.folderId !== fo.id);
         s.folders = s.folders.filter((x) => x.id !== fo.id);
