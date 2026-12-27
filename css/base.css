@@ -440,6 +440,11 @@ html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }
 .pv-lbl { font-size: 0.78rem; }
 .pv-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: var(--c); box-shadow: 0 0 0 1px rgba(43, 29, 22, 0.25); cursor: pointer; padding: 0; margin: 0 1px; }
 .pv-color.on { box-shadow: 0 0 0 2px #2b1d16; }
+.pv-add { position: relative; display: inline-grid; place-items: center; flex: none; background: conic-gradient(from 0deg, #f44, #fd4, #4d6, #4cf, #66f, #d4f, #f44); color: #fff; overflow: hidden; }
+.pv-add svg { width: 14px; height: 14px; stroke-width: 3; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.6)); }
+.pv-add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.pv-color { flex: none; }
+.pv-rmcolor svg { width: 16px; height: 16px; }
 .pv-size { width: 28px; height: 30px; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .pv-size i { width: var(--d); height: var(--d); border-radius: 50%; background: #2b1d16; }
 .pv-size.on { background: rgba(43, 29, 22, 0.12); }
@@ -464,10 +469,10 @@ html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }
 .pv-page-slot { position: relative; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); isolation: isolate; overflow: hidden; }
 .pv-pdf { position: absolute; left: 0; top: 0; }
 .pv-pdf canvas { display: block; width: 100%; height: 100%; }
-.pv-room-r { position: absolute; top: 0; right: 0; border-left: 1.5px dashed rgba(43, 29, 22, 0.18); background: repeating-linear-gradient(#fff 0 27px, rgba(80, 120, 200, 0.12) 27px 28px); }
-.pv-room-b { position: absolute; left: 0; bottom: 0; border-top: 1.5px dashed rgba(43, 29, 22, 0.18); background: repeating-linear-gradient(#fff 0 27px, rgba(80, 120, 200, 0.12) 27px 28px); }
+.pv-room-r { position: absolute; top: 0; right: 0; border-left: 1px dashed rgba(43, 29, 22, 0.14); background: #fff; }
+.pv-room-b { position: absolute; left: 0; bottom: 0; border-top: 1px dashed rgba(43, 29, 22, 0.14); background: #fff; }
 .pv-room-r[hidden], .pv-room-b[hidden] { display: none; }
-.pv-blank { background: repeating-linear-gradient(#fff 0 27px, rgba(80, 120, 200, 0.12) 27px 28px); }
+.pv-blank { background: #fff; }
 .pv-hl, .pv-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pv-hl { mix-blend-mode: multiply; opacity: 0.85; }
 .pv-texts { position: absolute; inset: 0; pointer-events: none; }

@@ -10,6 +10,7 @@
 import { icon } from './icons.js';
 import { esc, uid } from './util.js';
 import { getBlob, putBlob, delBlob } from './db.js';
+import { getState, update } from './store.js';
 
 /** The browser's own viewer only for the desktop file (opened from disk, where PDF.js can't load). */
 export const nativePdf = () => location.protocol === 'file:';
@@ -33,6 +34,13 @@ const PREFS = 'sunlit-quill-study:pdf-tools';
 function loadPrefs() {
   const d = { tool: 'hand', color: { pen: PEN[0], hl: HL[0], text: PEN[1] }, size: { pen: 1, hl: 1, text: 1 }, finger: false };
   try { const p = JSON.parse(localStorage.getItem(PREFS) || '{}'); return { ...d, ...p, color: { ...d.color, ...p.color }, size: { ...d.size, ...p.size } }; } catch { return d; }
+}
+/* Your own colours: kept in the settings (so live sync brings them to your other devices).
+ * Pen and typed text share one list ("ink"); the highlighter has its own. */
+const listOf = (t) => (t === 'hl' ? 'hl' : 'ink');
+const customColors = (t) => getState().settings.pdfColors?.[listOf(t)] || [];
+function setCustomColors(t, list) {
+  update((s) => { s.settings.pdfColors = { ink: [], hl: [], ...(s.settings.pdfColors || {}), [listOf(t)]: list }; }, { silent: true });
 }
 const coarse = () => matchMedia('(any-pointer: coarse)').matches;
 
@@ -183,7 +191,11 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     const t = P.tool, cols = t === 'pen' || t === 'text' ? PEN : t === 'hl' ? HL : null;
     bar.querySelector('.pv-tools').innerHTML = TOOLS.map(([k, ic, label]) => `<button class="pv-btn pv-tool ${t === k ? 'on' : ''}" data-tool="${k}" title="${label}" aria-label="${label}" aria-pressed="${t === k}">${icon(ic)}</button>`).join('');
     // the second row never changes height, so the pages don't jump when you switch tools
-    opts.innerHTML = (cols ? `${cols.map((c) => `<button class="pv-color ${P.color[t] === c ? 'on' : ''}" data-color="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}
+    const mine = cols ? customColors(t) : [], cur = P.color[t];
+    const isMine = mine.includes(cur) && !cols?.includes(cur);
+    opts.innerHTML = (cols ? `${[...cols, ...mine.filter((c) => !cols.includes(c))].map((c) => `<button class="pv-color ${cur === c ? 'on' : ''}" data-color="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}
+        <label class="pv-color pv-add" title="Add your own colour" aria-label="Add your own colour">${icon('plus')}<input type="color" value="${cur}" data-pick></label>
+        ${isMine ? `<button class="pv-btn pv-rmcolor" data-rmcolor title="Remove this colour from the list" aria-label="Remove this colour">${icon('trash')}</button>` : ''}
         <span class="pv-sep"></span>${SIZES[t].map((_, i) => `<button class="pv-size ${P.size[t] === i ? 'on' : ''}" data-size="${i}" aria-label="Size ${i + 1}" title="${['Small', 'Medium', 'Large'][i]}"><i style="--d:${[4, 7, 11][i]}px"></i></button>`).join('')}`
       : `<span class="pv-hint">${t === 'hand' ? 'Pick the pen ✎ or the highlighter to write on the page. Room adds space to write.' : 'Rub over a line or a note to take it away. The S Pen’s side button erases too.'}</span>`)
       + (t !== 'hand' && coarse() ? `<span class="pv-grow"></span><button class="pv-btn pv-finger ${P.finger ? 'on' : ''}" data-finger title="${P.finger ? 'Your finger draws too. Tap so your finger scrolls and only the pen draws.' : 'Your finger scrolls and the pen draws. Tap to draw with your finger too.'}">${icon('hand')}<span class="pv-lbl">${P.finger ? 'Finger draws' : 'Finger scrolls'}</span></button>` : '');
@@ -204,6 +216,10 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     if (b.dataset.tool) { P.tool = b.dataset.tool; savePrefs(); paintTools(); }
     else if (b.dataset.color) { P.color[P.tool] = b.dataset.color; savePrefs(); paintTools(); }
     else if (b.dataset.size) { P.size[P.tool] = +b.dataset.size; savePrefs(); paintTools(); }
+    else if (b.hasAttribute('data-rmcolor')) {
+      const t = P.tool; setCustomColors(t, customColors(t).filter((c) => c !== P.color[t]));
+      P.color[t] = (t === 'hl' ? HL : PEN)[t === 'text' ? 1 : 0]; savePrefs(); paintTools();
+    }
     else if (b.hasAttribute('data-finger')) { P.finger = !P.finger; savePrefs(); paintTools(); }
     else if (b.hasAttribute('data-undo')) undo();
     else if (b.hasAttribute('data-redo')) redo();
@@ -215,6 +231,13 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     }
   };
   bar.addEventListener('click', onBar); opts.addEventListener('click', onBar);
+  // a colour picked with + joins the list (newest last, up to 10) and becomes the one in use
+  opts.addEventListener('change', (e) => {
+    if (!e.target.matches('[data-pick]')) return;
+    const t = P.tool, c = e.target.value.toLowerCase(), preset = (t === 'hl' ? HL : PEN).includes(c);
+    if (!preset) setCustomColors(t, [...customColors(t).filter((x) => x !== c), c].slice(-10));
+    P.color[t] = c; savePrefs(); paintTools();
+  });
   menu.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const i = currentIndex(), s = slots[i];
