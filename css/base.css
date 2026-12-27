@@ -469,9 +469,10 @@ html.colour-picking.hide-modal .modal-backdrop .modal { opacity: 0; }
 .pv-page-slot { position: relative; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); isolation: isolate; overflow: hidden; }
 .pv-pdf { position: absolute; left: 0; top: 0; }
 .pv-pdf canvas { display: block; width: 100%; height: 100%; }
+.pv-room-l { position: absolute; top: 0; left: 0; border-right: 1px dashed rgba(43, 29, 22, 0.14); background: #fff; }
 .pv-room-r { position: absolute; top: 0; right: 0; border-left: 1px dashed rgba(43, 29, 22, 0.14); background: #fff; }
 .pv-room-b { position: absolute; left: 0; bottom: 0; border-top: 1px dashed rgba(43, 29, 22, 0.14); background: #fff; }
-.pv-room-r[hidden], .pv-room-b[hidden] { display: none; }
+.pv-room-l[hidden], .pv-room-r[hidden], .pv-room-b[hidden] { display: none; }
 .pv-blank { background: #fff; }
 .pv-hl, .pv-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pv-hl { mix-blend-mode: multiply; opacity: 0.85; }

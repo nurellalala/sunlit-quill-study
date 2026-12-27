@@ -76,7 +76,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   const EMPTY = Object.freeze({ s: [], t: [], b: 0 });
   const peek = (k) => ann.pages[k] || EMPTY;
   const pg = (k) => (ann.pages[k] ||= { s: [], t: [], b: 0 });
-  const isEmpty = () => !ann.order && !ann.right && Object.values(ann.pages).every((p) => !p.s?.length && !p.t?.length && !p.b);
+  const isEmpty = () => !ann.order && !ann.right && !ann.left && Object.values(ann.pages).every((p) => !p.s?.length && !p.t?.length && !p.b);
   let saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 800); };
   async function flush() {
@@ -113,7 +113,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   for (let n = 1; n <= doc.numPages; n++) ratios[n] = v1.height / v1.width;
   const items = () => ann.order || Array.from({ length: doc.numPages }, (_, i) => `p${i + 1}`);
   const ratioOf = (k) => (k[0] === 'p' ? ratios[+k.slice(1)] : peek(k).ratio || ratios[1]);
-  let slots = [], zoom = 1, pageW = 600, closed = false, io;
+  let slots = [], zoom = 1, pageW = 600, padL = 0, closed = false, io;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
 
   function build(goTo = 0) {
@@ -123,7 +123,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
       const el = document.createElement('div');
       el.className = `pv-page-slot${k[0] === 'b' ? ' pv-blank' : ''}`;
       el.dataset.i = i;
-      el.innerHTML = '<div class="pv-pdf"></div><div class="pv-room-r"></div><div class="pv-room-b"></div><canvas class="pv-hl"></canvas><canvas class="pv-ink"></canvas><div class="pv-texts"></div>';
+      el.innerHTML = '<div class="pv-pdf"></div><div class="pv-room-l"></div><div class="pv-room-r"></div><div class="pv-room-b"></div><canvas class="pv-hl"></canvas><canvas class="pv-ink"></canvas><div class="pv-texts"></div>';
       pagesEl.append(el);
       return { k, el, pdf: el.querySelector('.pv-pdf'), hl: el.querySelector('.pv-hl'), ink: el.querySelector('.pv-ink'), texts: el.querySelector('.pv-texts'), visible: false, pdfW: 0 };
     });
@@ -134,15 +134,17 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   }
   function layout() {
     const W = Math.max(200, pagesEl.clientWidth - 16) * zoom;
-    pageW = W / (1 + (ann.right || 0));
+    pageW = W / (1 + (ann.left || 0) + (ann.right || 0));
+    padL = (ann.left || 0) * pageW; // writing is kept relative to the page's own left edge, so it stays put when margins change
     for (const s of slots) {
       const r = ratioOf(s.k), b = peek(s.k).b || 0;
       s.w = W; s.ph = pageW * r; s.h = s.ph * (1 + b);
       Object.assign(s.el.style, { width: `${s.w}px`, height: `${s.h}px` });
-      Object.assign(s.pdf.style, { width: `${pageW}px`, height: `${s.ph}px` });
-      const rr = s.el.querySelector('.pv-room-r'), rb = s.el.querySelector('.pv-room-b');
-      rr.hidden = !ann.right; Object.assign(rr.style, { left: `${pageW}px`, height: `${s.ph}px` });
-      rb.hidden = !b; Object.assign(rb.style, { top: `${s.ph}px`, width: `${pageW}px` });
+      Object.assign(s.pdf.style, { left: `${padL}px`, width: `${pageW}px`, height: `${s.ph}px` });
+      const rl = s.el.querySelector('.pv-room-l'), rr = s.el.querySelector('.pv-room-r'), rb = s.el.querySelector('.pv-room-b');
+      rl.hidden = !ann.left; Object.assign(rl.style, { width: `${padL}px`, height: `${s.ph}px` });
+      rr.hidden = !ann.right; Object.assign(rr.style, { left: `${padL + pageW}px`, height: `${s.ph}px` });
+      rb.hidden = !b; Object.assign(rb.style, { top: `${s.ph}px`, left: `${padL}px`, width: `${pageW}px` });
       if (s.visible) draw(s);
     }
     bar.querySelector('.pv-zoom').textContent = zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`;
@@ -177,13 +179,14 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   function sizeCanvas(c, s) {
     const W = Math.round(s.w * dpr()), H = Math.round(s.h * dpr());
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H); return ctx;
+    const ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, padL * dpr(), 0); return ctx;
   }
   function paintInk(s) {
     const page = peek(s.k), sc = pageW * dpr();
     const h = sizeCanvas(s.hl, s), k = sizeCanvas(s.ink, s);
     for (const st of page.s) strokePath(st.t === 'hl' ? h : k, st, sc);
-    s.texts.innerHTML = (page.t || []).map((t, i) => `<div class="pv-text" data-ti="${i}" style="left:${t.x * pageW}px;top:${t.y * pageW}px;font-size:${t.z * pageW}px;color:${esc(t.c)};max-width:${Math.max(40, s.w - t.x * pageW)}px">${esc(t.text)}</div>`).join('');
+    s.texts.innerHTML = (page.t || []).map((t, i) => `<div class="pv-text" data-ti="${i}" style="left:${padL + t.x * pageW}px;top:${t.y * pageW}px;font-size:${t.z * pageW}px;color:${esc(t.c)};max-width:${Math.max(40, s.w - padL - t.x * pageW)}px">${esc(t.text)}</div>`).join('');
   }
 
   /* ---------- toolbar ---------- */
@@ -202,14 +205,17 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     pagesEl.classList.toggle('pv-drawing', t !== 'hand');
     pagesEl.dataset.tool = t;
   }
+  const sides = () => (ann.left && ann.right ? 'both' : ann.left ? 'left' : ann.right ? 'right' : 'none');
+  const marginW = () => ann.left || ann.right || 0.5;
   function paintMenu() {
     const i = currentIndex(), s = slots[i], blank = s?.k[0] === 'b', b = s ? peek(s.k).b || 0 : 0;
     menu.innerHTML = `<p class="pv-menu-h">Page ${i + 1}${blank ? ' (blank page)' : ''}</p>
       <button data-room="below">${icon('plus')} More room below this page${b ? ` <small>(${b * 2} added)</small>` : ''}</button>
       <button data-room="blank">${icon('plus')} A blank page after this one</button>
       ${blank ? `<button data-room="delblank">${icon('trash')} Remove this blank page</button>` : b ? `<button data-room="trim">${icon('x')} Take away the room below this page</button>` : ''}
-      <p class="pv-menu-h">Margin on the right of every page</p>
-      <div class="pv-seg">${[[0, 'None'], [0.5, 'Narrow'], [1, 'Wide']].map(([v, l]) => `<button data-right="${v}" class="${(ann.right || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      <p class="pv-menu-h">Margins beside every page</p>
+      <div class="pv-seg">${[['none', 'None'], ['left', 'Left'], ['right', 'Right'], ['both', 'Both']].map(([v, l]) => `<button data-sides="${v}" class="${sides() === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${sides() !== 'none' ? `<div class="pv-seg">${[[0.5, 'Narrow'], [1, 'Wide']].map(([v, l]) => `<button data-mwidth="${v}" class="${marginW() === v ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}`;
   }
   const onBar = (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -241,7 +247,12 @@ export async function showPdf(host, blob, { id = '' } = {}) {
   menu.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const i = currentIndex(), s = slots[i];
-    if (b.dataset.right != null) { const before = snap('*'); ann.right = +b.dataset.right; record('*', before); layout(); }
+    if (b.dataset.sides || b.dataset.mwidth) {
+      const before = snap('*'), sd = b.dataset.sides || sides(), w = b.dataset.mwidth ? +b.dataset.mwidth : marginW();
+      ann.left = sd === 'left' || sd === 'both' ? w : 0;
+      ann.right = sd === 'right' || sd === 'both' ? w : 0;
+      record('*', before); layout();
+    }
     else if (b.dataset.room === 'below') { const before = snap(s.k); pg(s.k).b = Math.min(4, (peek(s.k).b || 0) + 0.5); record(s.k, before); layout(); }
     else if (b.dataset.room === 'trim') { const before = snap(s.k); pg(s.k).b = 0; record(s.k, before); layout(); }
     else if (b.dataset.room === 'blank') {
@@ -260,7 +271,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
 
   /* ---------- pen, highlighter, eraser, text ---------- */
   let gesture = null, pan = null, penDown = false;
-  const posIn = (e, s) => { const r = s.el.getBoundingClientRect(); return [Math.min(Math.max(0, (e.clientX - r.left) / pageW), s.w / pageW), Math.min(Math.max(0, (e.clientY - r.top) / pageW), s.h / pageW)]; };
+  const posIn = (e, s) => { const r = s.el.getBoundingClientRect(), L = ann.left || 0; return [Math.min(Math.max(-L, (e.clientX - r.left - padL) / pageW), s.w / pageW - L), Math.min(Math.max(0, (e.clientY - r.top) / pageW), s.h / pageW)]; };
   const penErases = (e) => e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 32) || (e.buttons & 2));
   const round = (v) => Math.round(v * 1e4) / 1e4;
   function distSeg(px, py, ax, ay, bx, by) {
@@ -289,6 +300,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     if (p.length && Math.hypot(rx - p[p.length - 2], ry - p[p.length - 1]) * pageW < 0.6) return;
     p.push(rx, ry);
     const ctx = (st.t === 'hl' ? gesture.s.hl : gesture.s.ink).getContext('2d'), sc = pageW * dpr();
+    ctx.setTransform(1, 0, 0, 1, padL * dpr(), 0);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = st.c; ctx.lineWidth = st.w * sc;
     ctx.beginPath();
     const n = p.length;
@@ -302,7 +314,7 @@ export async function showPdf(host, blob, { id = '' } = {}) {
     const ta = document.createElement('textarea');
     ta.className = 'pv-text-edit';
     ta.value = t ? t.text : '';
-    Object.assign(ta.style, { left: `${(t ? t.x : x) * pageW}px`, top: `${(t ? t.y : y) * pageW}px`, fontSize: `${z * pageW}px`, color: c, maxWidth: `${Math.max(80, s.w - (t ? t.x : x) * pageW)}px` });
+    Object.assign(ta.style, { left: `${padL + (t ? t.x : x) * pageW}px`, top: `${(t ? t.y : y) * pageW}px`, fontSize: `${z * pageW}px`, color: c, maxWidth: `${Math.max(80, s.w - padL - (t ? t.x : x) * pageW)}px` });
     if (ti != null) s.texts.querySelector(`[data-ti="${ti}"]`)?.classList.add('editing');
     s.el.append(ta);
     const grow = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; ta.style.width = 'auto'; ta.style.width = `${Math.min(ta.scrollWidth + 4, s.w - parseFloat(ta.style.left))}px`; };
