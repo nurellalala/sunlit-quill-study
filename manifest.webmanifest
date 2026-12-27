@@ -1,0 +1,16 @@
+{
+  "name": "nurel’s nook",
+  "short_name": "nurel’s nook",
+  "description": "study desk & book studio",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#231712",
+  "theme_color": "#231712",
+  "icons": [
+    { "src": "icons/cat-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/cat-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/cat-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
