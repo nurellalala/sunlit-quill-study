@@ -27,14 +27,16 @@ async function tx(mode, fn) {
   });
 }
 
+/** 'put' and 'delete' events with the key in detail, for live sync (js/livesync.js). */
+export const blobEvents = new EventTarget();
 export const putBlob = (key, blob) => {
   revoke(key);
-  return tx('readwrite', (s) => s.put(blob, key));
+  return tx('readwrite', (s) => s.put(blob, key)).then((r) => { blobEvents.dispatchEvent(new CustomEvent('put', { detail: key })); return r; });
 };
 export const getBlob = (key) => tx('readonly', (s) => s.get(key));
 export const delBlob = (key) => {
   revoke(key);
-  return tx('readwrite', (s) => s.delete(key));
+  return tx('readwrite', (s) => s.delete(key)).then((r) => { blobEvents.dispatchEvent(new CustomEvent('delete', { detail: key })); return r; });
 };
 export const allKeys = () => tx('readonly', (s) => s.getAllKeys());
 export const clearBlobs = () => {

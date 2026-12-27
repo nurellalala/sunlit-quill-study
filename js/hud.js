@@ -13,6 +13,7 @@ import * as timer from './timer.js';
 import { togglePopout, canPopout, popoutOpen } from './popout.js';
 import * as audio from './audio.js';
 import { modal, toast, confirmBox } from './ui.js';
+import { setLiveSync } from './livesync.js';
 import { toggleScratchpad } from './scratchpad.js';
 import { enableNotifications, disableNotifications, notifPermission, testReminder } from './reminders.js';
 import { putBlob, delBlob } from './db.js';
@@ -366,6 +367,8 @@ async function openSettings() {
         <p class="muted small">Each course has its own <em>nook · course</em> calendar in Google in the course's exact colour, which phones (Samsung Calendar too) show exactly. This switch is only for what stays in <em>nurel’s nook</em> (breaks, period days, dates without a course). Off (best for phones): the closest of Google's 11 classic colours. On: exact colours, which only the Google Calendar website and app show.</p>
         <label class="switch"><input type="checkbox" data-s="skipBreaks" ${s.settings.google?.skipBreaks ? 'checked' : ''}><span></span> Take my Google class events off during breaks</label>
         <p class="muted small">For classes already in your own Google calendars (like a timetable you added yourself): on holidays, the mid-sem break and the study break, those sessions are cancelled in Google, so your phone's calendar (Samsung Calendar, the Google Calendar app) follows. From the study break on, only finals stay. It cancels single sessions of repeating events, never the whole series, and only in calendars you can edit. A subscribed timetable can't be changed and is only hidden here. Move or remove a break, or switch this off, and the sessions come back at the next sync. The nook's own classes skip breaks already.</p>
+        <label class="switch"><input type="checkbox" data-s="liveSync" ${s.settings.google?.liveSync ? 'checked' : ''}><span></span> Live sync between my devices</label>
+        <p class="muted small">Turn this on on each device (computer, tablet, phone) with the same Google account for Drive. Every change goes to the app's private folder in your Drive a few seconds after you make it, and your other devices take it in within about a minute while they're open, or as soon as you open them. Edits made on both are combined item by item. Songs and files you upload follow too. Each device keeps its own background, text size and running timer. Google's sign-in lasts an hour, so after that the app asks with a <em>Sync now</em> button.${s.settings.google?.lastLiveSync ? ` <strong>Last synced ${new Date(s.settings.google.lastLiveSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</strong>` : ''}</p>
         <label class="switch"><input type="checkbox" data-s="autoBackup" ${s.settings.google?.autoBackup !== false ? 'checked' : ''}><span></span> Back up to Drive automatically once a day</label>
         <p class="muted small">While the app is open, today’s backup goes to your connected Drive account. Google’s sign-in lasts an hour, so after that the app asks once a day with a <em>Back up now</em> button.</p>
         <details class="small muted"><summary>Client ID (already set up, nothing to paste)</summary>
@@ -486,6 +489,7 @@ async function openSettings() {
         if (k === 'btnColorPick') update((st) => (st.settings.buttonColor = e.target.value));
         if (k === 'bgPos') update((st) => (st.settings.bgPos = e.target.value));
         if (k === 'autoBackup') setAutoBackup(e.target.checked);
+        if (k === 'liveSync') { try { await setLiveSync(e.target.checked); } catch (err) { e.target.checked = false; await setLiveSync(false); toast(err.message, { title: 'Live sync', kind: 'error', timeout: 8000 }); } }
         if (k === 'autoSync') setAutoSync(e.target.checked);
         if (k === 'exactColors') { setExactColors(e.target.checked); if (gIsConnected('calendar')) gSyncNow({ quiet: true }).catch(() => {}); else toast('Colours change in Google at the next sync.', { timeout: 3000 }); }
         if (k === 'skipBreaks') { setSkipBreaks(e.target.checked); if (gIsConnected('calendar')) gSyncNow({ quiet: true }).catch(() => {}); else toast(e.target.checked ? 'Break days will be taken off in Google at the next sync.' : 'Your Google classes come back at the next sync.', { timeout: 3500 }); }

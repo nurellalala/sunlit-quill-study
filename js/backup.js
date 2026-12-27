@@ -9,6 +9,7 @@ export async function buildBackup() {
   const blobs = {};
   const keys = await allKeys().catch(() => []);
   for (const k of keys) {
+    if (String(k).startsWith('sync:')) continue; // live sync's own bookkeeping
     const b = await getBlob(k);
     if (b) blobs[k] = await blobToDataURL(b);
   }

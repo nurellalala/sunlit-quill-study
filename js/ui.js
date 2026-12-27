@@ -72,14 +72,14 @@ export function modal({ title = '', subtitle = '', body = '', actions = [], wide
 export const hasOpenModal = () => stack.length > 0;
 export const closeTopModal = () => stack[stack.length - 1]?.close();
 
-export function confirmBox(message, { title = 'Are you sure?', okLabel = 'Delete', danger = true } = {}) {
+export function confirmBox(message, { title = 'Are you sure?', okLabel = 'Delete', cancelLabel = 'Cancel', danger = true } = {}) {
   return new Promise((resolve) => {
     let answered = false;
     modal({
       title,
       body: `<p>${esc(message)}</p>`,
       actions: [
-        { label: 'Cancel', kind: 'ghost', onClick: () => { answered = true; resolve(false); } },
+        { label: cancelLabel, kind: 'ghost', onClick: () => { answered = true; resolve(false); } },
         { label: okLabel, kind: danger ? 'danger' : 'primary', onClick: () => { answered = true; resolve(true); } },
       ],
       onClose: () => { if (!answered) resolve(false); },

@@ -615,6 +615,12 @@ export function initAutoSync() {
 /** Google events on a day (one-day ones; events over several days are drawn as bars, see spansOn). */
 export const googleOn = (date) => (getState().googleEvents || []).filter((g) => g.date === date && !(g.endDate > g.date)).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 
+/* For live sync (js/livesync.js): Drive requests only while the sign-in is fresh (never a pop-up by itself). */
+export const driveFresh = () => isConnected('drive');
+export const driveApi = (url, opts) => api('drive', url, opts);
+export const driveRaw = (url, opts = {}) => fetch(url, { ...opts, headers: { Authorization: `Bearer ${tokens.drive?.value}`, ...(opts.headers || {}) } });
+export const DRIVE_FILES = DRIVE, DRIVE_UPLOAD = UPLOAD;
+
 /* ---------------- Drive backup ---------------- */
 
 async function findBackup() {

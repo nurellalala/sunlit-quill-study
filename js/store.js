@@ -253,6 +253,7 @@ function merge(base, saved) {
   return prune(out);
 }
 
+const saveListeners = new Set(); // see onSave()
 let state;
 try {
   const raw = localStorage.getItem(KEY);
@@ -263,12 +264,15 @@ try {
 }
 persist();
 
+/** Called after every save, typing included (js/livesync.js sends changes to the other devices). */
+export const onSave = (fn) => { saveListeners.add(fn); return () => saveListeners.delete(fn); };
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (e) {
     console.warn('Saving failed (storage full?)', e);
   }
+  for (const fn of saveListeners) { try { fn(); } catch (e) { console.error(e); } }
 }
 
 export const getState = () => state;

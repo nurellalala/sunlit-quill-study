@@ -9,6 +9,7 @@ import { initScratchpad, toggleScratchpad } from './scratchpad.js';
 import { initTimer, toggle as toggleTimer } from './timer.js';
 import { initReminders } from './reminders.js';
 import { initAutoBackup, initAutoSync } from './google.js';
+import { initLiveSync } from './livesync.js';
 import { mountStudio, render as renderStudio } from './studio.js';
 import { mountMusic, render as renderMusic, runSpotify } from './music.js';
 import { handleSpotifyReturn } from './spotify.js';
@@ -52,6 +53,7 @@ initTimer();
 initNowPlaying();
 initReminders();
 initAutoBackup();
+initLiveSync();
 initAutoSync();
 handleSpotifyReturn().then((job) => job && runSpotify(job)).catch((e) => console.warn('Spotify sign-in', e));
 
